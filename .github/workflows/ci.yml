@@ -1,0 +1,67 @@
+name: CI Checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  android-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Install Android SDK
+        run: |
+          mkdir -p "$HOME/android-sdk/cmdline-tools"
+          cd "$HOME/android-sdk/cmdline-tools"
+          wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          unzip -q commandlinetools-linux-11076708_latest.zip
+          mv cmdline-tools latest
+          cd latest
+          ./bin/sdkmanager --sdk_root="$HOME/android-sdk" "platform-tools" > /dev/null 2>&1 || true
+          ./bin/sdkmanager --sdk_root="$HOME/android-sdk" "platforms;android-36" > /dev/null 2>&1 || true
+          ./bin/sdkmanager --sdk_root="$HOME/android-sdk" "platforms;android-36.1" > /dev/null 2>&1 || true
+          ./bin/sdkmanager --sdk_root="$HOME/android-sdk" "build-tools;36.0.0" > /dev/null 2>&1 || true
+          yes | ./bin/sdkmanager --sdk_root="$HOME/android-sdk" --licenses > /dev/null 2>&1 || true
+          echo "ANDROID_SDK_ROOT=$HOME/android-sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$HOME/android-sdk" >> "$GITHUB_ENV"
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Run unit tests, compile release Kotlin check, and lint
+        run: ./gradlew testDebugUnitTest lintDebug compileReleaseKotlin --stacktrace
+
+  firestore-rules-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Java 21 (for Firestore Emulator)
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Install rules test dependencies
+        working-directory: firestore-tests
+        run: npm ci --no-audit --no-fund
+
+      - name: Run Firestore rules tests under emulator
+        run: npx -y firebase-tools@latest emulators:exec --config firebase.emulator.json --only firestore "npm --prefix firestore-tests test"

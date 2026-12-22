@@ -45,4 +45,5 @@
     <string name="collab_search_no_results">No songs found</string>
     <string name="collab_manage_action">Manage</string>
     <string name="collab_error_permission_detail">Permission denied. Check active Comet access and Firestore rules (%1$s).</string>
+    <string name="collab_rules_pending_banner">Update app / server rules pending — collaborative playlist access was denied by Firestore.</string>
 </resources>
