@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="admin_renewal_queue_title">Renewal requests</string>
+    <string name="admin_renewal_queue_empty">No pending renewal requests.</string>
+    <string name="admin_renewal_requested_on">Requested %1$s</string>
+    <string name="admin_renewal_note_prefix">Note: %1$s</string>
+    <string name="session_handoff_title">Active device session</string>
+    <string name="session_handoff_current">Bound device: %1$s</string>
+    <string name="session_handoff_since">Signed in %1$s</string>
+    <string name="session_handoff_unknown_device">Unknown device</string>
+    <string name="session_handoff_sign_out_other">Sign out other device</string>
+    <string name="session_handoff_confirm_title">Move session to this device?</string>
+    <string name="session_handoff_confirm_body">This will sign out %1$s and bind your active Comet session to this device.</string>
+    <string name="session_handoff_done">Session moved to this device.</string>
+    <string name="session_handoff_failed">Could not move session. Try again.</string>
+    <string name="share_card_button">Share card</string>
+    <string name="share_card_title">Share %1$s</string>
+    <string name="share_card_playlist_badge">Collaborative Playlist</string>
+    <string name="share_card_song_badge">Now Sharing</string>
+    <string name="share_card_album_badge">Album</string>
+    <string name="share_card_code_label">Join code: %1$s</string>
+    <string name="share_card_failed">Could not generate share card.</string>
+</resources>
