@@ -473,3 +473,174 @@ test("atomic playlist + invite batch creation works for active user and fails fo
   await assertFails(makeBatch(expiredDb, "cp_new_2", "WXYZ6790", "expiredMember"));
   await assertFails(makeBatch(anonDb, "cp_new_3", "WXYZ6791", "anon"));
 });
+
+test("item upvote toggling allows only caller uid and blocks spoofing", async () => {
+  const memberDb = testEnv.authenticatedContext("member", { email: "member@example.com" }).firestore();
+  const ownerDb = testEnv.authenticatedContext("owner", { email: "owner@example.com" }).firestore();
+
+  await assertSucceeds(
+    updateDoc(doc(memberDb, "collab_playlists/pl_1/items/it_1"), {
+      upvoterIds: ["member"],
+      updatedAt: serverTimestamp(),
+    }),
+  );
+  // Cannot cast a vote on behalf of another user
+  await assertFails(
+    updateDoc(doc(memberDb, "collab_playlists/pl_1/items/it_1"), {
+      upvoterIds: ["member", "outsider"],
+      updatedAt: serverTimestamp(),
+    }),
+  );
+  // Owner can add their own vote while keeping member's vote
+  await assertSucceeds(
+    updateDoc(doc(ownerDb, "collab_playlists/pl_1/items/it_1"), {
+      upvoterIds: ["member", "owner"],
+      updatedAt: serverTimestamp(),
+    }),
+  );
+  // Member can remove only their own vote
+  await assertSucceeds(
+    updateDoc(doc(memberDb, "collab_playlists/pl_1/items/it_1"), {
+      upvoterIds: ["owner"],
+      updatedAt: serverTimestamp(),
+    }),
+  );
+  // Member cannot remove owner's vote
+  await assertFails(
+    updateDoc(doc(memberDb, "collab_playlists/pl_1/items/it_1"), {
+      upvoterIds: [],
+      updatedAt: serverTimestamp(),
+    }),
+  );
+});
+
+test("comments and activity feed enforce authorship, append-only activity, and active membership", async () => {
+  const memberDb = testEnv.authenticatedContext("member", { email: "member@example.com" }).firestore();
+  const ownerDb = testEnv.authenticatedContext("owner", { email: "owner@example.com" }).firestore();
+  const outsiderDb = testEnv.authenticatedContext("outsider", { email: "outsider@example.com" }).firestore();
+
+  // Member creates comment
+  await assertSucceeds(
+    setDoc(doc(memberDb, "collab_playlists/pl_1/items/it_1/comments/cm_1"), {
+      authorUid: "member",
+      authorName: "Member",
+      text: "Great track!",
+      createdAt: serverTimestamp(),
+    }),
+  );
+  // Cannot spoof comment author or update existing comment
+  await assertFails(
+    setDoc(doc(memberDb, "collab_playlists/pl_1/items/it_1/comments/cm_spoof"), {
+      authorUid: "owner",
+      authorName: "Owner",
+      text: "Fake",
+      createdAt: serverTimestamp(),
+    }),
+  );
+  await assertFails(
+    updateDoc(doc(memberDb, "collab_playlists/pl_1/items/it_1/comments/cm_1"), {
+      text: "Edited",
+    }),
+  );
+  // Outsider cannot read comment
+  await assertFails(getDoc(doc(outsiderDb, "collab_playlists/pl_1/items/it_1/comments/cm_1")));
+  // Owner can moderate/delete comment
+  await assertSucceeds(deleteDoc(doc(ownerDb, "collab_playlists/pl_1/items/it_1/comments/cm_1")));
+
+  // Append-only activity feed
+  await assertSucceeds(
+    setDoc(doc(memberDb, "collab_playlists/pl_1/activity/ac_1"), {
+      actorUid: "member",
+      actorName: "Member",
+      action: "added_song",
+      summary: "Member added Song One",
+      createdAt: serverTimestamp(),
+    }),
+  );
+  await assertFails(
+    updateDoc(doc(memberDb, "collab_playlists/pl_1/activity/ac_1"), {
+      summary: "Tampered",
+    }),
+  );
+  await assertFails(deleteDoc(doc(ownerDb, "collab_playlists/pl_1/activity/ac_1")));
+});
+
+test("expired invite fails and single-use invite can only be consumed once", async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "collab_playlist_invites/EXPIRED1"), {
+      code: "EXPIRED1",
+      playlistId: "pl_1",
+      playlistTitle: "Road Trip",
+      ownerId: "owner",
+      active: true,
+      expiresAt: pastTs(1),
+      createdAt: pastTs(5),
+      updatedAt: pastTs(5),
+    });
+    await setDoc(doc(db, "collab_playlist_invites/ONETIME1"), {
+      code: "ONETIME1",
+      playlistId: "pl_1",
+      playlistTitle: "Road Trip",
+      ownerId: "owner",
+      active: true,
+      singleUse: true,
+      expiresAt: futureTs(2),
+      createdAt: pastTs(1),
+      updatedAt: pastTs(1),
+    });
+    await setDoc(doc(db, "collab_playlists/pl_onetime"), {
+      id: "pl_onetime",
+      title: "VIP",
+      ownerId: "owner",
+      ownerName: "Owner",
+      memberIds: ["owner"],
+      memberNames: { owner: "Owner" },
+      inviteCode: "ONETIME1",
+      inviteEnabled: true,
+      createdAt: pastTs(1),
+      updatedAt: pastTs(1),
+    });
+    await setDoc(doc(db, "collab_playlist_invites/ONETIME1"), {
+      code: "ONETIME1",
+      playlistId: "pl_onetime",
+      playlistTitle: "VIP",
+      ownerId: "owner",
+      active: true,
+      singleUse: true,
+      expiresAt: futureTs(2),
+      createdAt: pastTs(1),
+      updatedAt: pastTs(1),
+    });
+  });
+
+  const outsiderDb = testEnv.authenticatedContext("outsider", { email: "outsider@example.com" }).firestore();
+  // Expired invite cannot be used to join
+  await assertFails(
+    updateDoc(doc(outsiderDb, "collab_playlists/pl_1"), {
+      memberIds: arrayUnion("outsider"),
+      "memberNames.outsider": "Outsider",
+      lastJoinCode: "EXPIRED1",
+      updatedAt: serverTimestamp(),
+    }),
+  );
+
+  // Active outsider consumes single-use invite
+  await assertSucceeds(
+    updateDoc(doc(outsiderDb, "collab_playlist_invites/ONETIME1"), {
+      active: false,
+      usedByUid: "outsider",
+      usedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    }),
+  );
+  // Consuming again fails
+  await assertFails(
+    updateDoc(doc(outsiderDb, "collab_playlist_invites/ONETIME1"), {
+      active: false,
+      usedByUid: "outsider",
+      usedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    }),
+  );
+});

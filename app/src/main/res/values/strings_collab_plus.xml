@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="collab_upvote">Upvote next</string>
+    <string name="collab_votes_count">%1$d votes</string>
+    <string name="collab_comments_title">Comments</string>
+    <string name="collab_comment_hint">Add a comment or note…</string>
+    <string name="collab_comment_send">Post</string>
+    <string name="collab_comments_empty">No comments yet.</string>
+    <string name="collab_duplicate_local">Duplicate to my playlists</string>
+    <string name="collab_duplicated_notice">Saved copy “%1$s” to your playlists</string>
+    <string name="collab_download_all">Download all offline</string>
+    <string name="collab_downloading_notice">Queued %1$d songs for offline download</string>
+    <string name="collab_activity_title">Activity</string>
+    <string name="collab_activity_empty">No recent activity yet.</string>
+    <string name="collab_invite_options">Invite options</string>
+    <string name="collab_invite_single_use">One-time invite</string>
+    <string name="collab_invite_expiry_24h">Expires in 24h</string>
+    <string name="collab_invite_expiry_7d">Expires in 7 days</string>
+    <string name="collab_invite_expiry_never">No expiry</string>
+    <string name="collab_notif_channel_name">Collaborative playlist updates</string>
+    <string name="collab_notif_channel_desc">Alerts when members join or add songs to shared playlists.</string>
+    <string name="collab_drag_hint">Drag handle to reorder</string>
+</resources>

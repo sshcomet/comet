@@ -35,6 +35,7 @@ data class CollabPlaylistItem(
     val sortKey: String,
     val addedAtMs: Long,
     val updatedAtMs: Long,
+    val upvoterIds: List<String> = emptyList(),
 ) {
     fun toSong(): Song = Song(
         videoId = videoId,

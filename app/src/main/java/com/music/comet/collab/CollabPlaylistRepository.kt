@@ -497,6 +497,8 @@ class CollabPlaylistRepository(private val db: FirebaseFirestore) {
         if (!exists()) return null
         val videoId = getString("videoId").orEmpty()
         if (videoId.isBlank()) return null
+        @Suppress("UNCHECKED_CAST")
+        val upvoterIds = (get("upvoterIds") as? List<String>).orEmpty()
         return CollabPlaylistItem(
             itemId = id,
             videoId = videoId,
@@ -512,6 +514,7 @@ class CollabPlaylistRepository(private val db: FirebaseFirestore) {
                 ?.toDate()?.time ?: 0L,
             updatedAtMs = getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 ?.toDate()?.time ?: 0L,
+            upvoterIds = upvoterIds,
         )
     }
 }

@@ -7,6 +7,13 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material.icons.rounded.ThumbUpOffAlt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -182,11 +189,17 @@ fun CollabPlaylistsSheet(
             }
 
             if (!errorMessage.isNullOrBlank()) {
-                Text(
-                    text = errorMessage.orEmpty(),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                if (errorMessage?.contains("PERMISSION_DENIED", ignoreCase = true) == true ||
+                    errorMessage?.contains("rules", ignoreCase = true) == true
+                ) {
+                    RulesPendingBanner(detail = errorMessage)
+                } else {
+                    Text(
+                        text = errorMessage.orEmpty(),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
 
             Column(
@@ -476,6 +489,14 @@ private fun CollabPlaylistDetailSection(
     var searching by remember(playlist.id) { mutableStateOf(false) }
     var searchResults by remember(playlist.id) { mutableStateOf<List<Song>>(emptyList()) }
     var searchRan by remember(playlist.id) { mutableStateOf(false) }
+    var commentTarget by remember(playlist.id) { mutableStateOf<CollabPlaylistItem?>(null) }
+    var commentDraft by remember(playlist.id) { mutableStateOf("") }
+    var showActivity by remember(playlist.id) { mutableStateOf(false) }
+    val activityFlow = remember(playlist.id) {
+        CollabPlaylistExtras.observeActivity(context, playlist.id).catch { }
+    }
+    val activityEntries by activityFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val rowHeightPx = with(LocalDensity.current) { 72.dp.toPx() }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // Invite controls
@@ -514,16 +535,20 @@ private fun CollabPlaylistDetailSection(
                 }
                 IconButton(onClick = {
                     val link = CollabInviteLink.buildLink(code)
-                    val share = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(
-                            Intent.EXTRA_TEXT,
-                            context.getString(R.string.collab_invite_share_text, playlist.title, code, link),
-                        )
+                    com.music.comet.share.ShareCardGenerator.exportAndShare(
+                        context = context,
+                        payload = com.music.comet.share.ShareCardPayload(
+                            kind = com.music.comet.share.ShareCardKind.COLLAB_PLAYLIST,
+                            title = playlist.title,
+                            subtitle = context.getString(R.string.collab_shared_subtitle, playlist.memberIds.size),
+                            deepLink = link,
+                            inviteCode = code,
+                        ),
+                    ).onFailure {
+                        Toast.makeText(context, context.getString(R.string.share_card_failed), Toast.LENGTH_SHORT).show()
                     }
-                    context.startActivity(Intent.createChooser(share, context.getString(R.string.collab_invite_share)))
                 }) {
-                    Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.collab_invite_share))
+                    Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.share_card_button))
                 }
             }
             if (isOwner) {
@@ -569,6 +594,11 @@ private fun CollabPlaylistDetailSection(
                             repo.addSong(playlist.id, currentSong, items.lastOrNull()?.sortKey)
                                 .onSuccess {
                                     onClearError()
+                                    runCatching {
+                                        CollabPlaylistExtras.logActivity(
+                                            context, playlist.id, "added_song", currentSong.title,
+                                        )
+                                    }
                                     Toast.makeText(
                                         context,
                                         context.getString(R.string.collab_song_added, playlist.title),
@@ -587,6 +617,31 @@ private fun CollabPlaylistDetailSection(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+            }
+        }
+        // Duplicate locally & Download all for offline
+        if (items.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = {
+                    val copyName = CollabPlaylistExtras.duplicateToLocalPlaylist(playlist, items)
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.collab_duplicated_notice, copyName),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }) {
+                    Text(stringResource(R.string.collab_duplicate_local))
+                }
+                TextButton(onClick = {
+                    val count = CollabPlaylistExtras.downloadAllForOffline(context, playlist, items)
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.collab_downloading_notice, count),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }) {
+                    Text(stringResource(R.string.collab_download_all))
                 }
             }
         }
@@ -806,6 +861,76 @@ private fun CollabPlaylistDetailSection(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+                        val voted = currentUid in entry.upvoterIds
+                        IconButton(
+                            onClick = {
+                                scope.launch {
+                                    CollabPlaylistExtras.toggleUpvote(context, playlist.id, entry.itemId, entry.upvoterIds)
+                                        .onSuccess { onClearError() }
+                                        .onFailure(onError)
+                                }
+                            },
+                            modifier = Modifier.size(30.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (voted) Icons.Rounded.ThumbUp else Icons.Rounded.ThumbUpOffAlt,
+                                contentDescription = stringResource(R.string.collab_upvote),
+                                tint = if (voted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        if (entry.upvoterIds.isNotEmpty()) {
+                            Text(
+                                text = entry.upvoterIds.size.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        IconButton(
+                            onClick = { commentTarget = entry },
+                            modifier = Modifier.size(30.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ChatBubbleOutline,
+                                contentDescription = stringResource(R.string.collab_comments_title),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.DragHandle,
+                            contentDescription = stringResource(R.string.collab_drag_hint),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(24.dp)
+                                .pointerInput(entry.itemId, items.size) {
+                                    var dragDelta = 0f
+                                    detectVerticalDragGestures(
+                                        onDragStart = { dragDelta = 0f },
+                                        onVerticalDrag = { _, dragAmount -> dragDelta += dragAmount },
+                                        onDragEnd = {
+                                            val drop = CollabDragReorderLogic.computeDropIndex(
+                                                fromIndex = index,
+                                                dragOffsetPx = dragDelta,
+                                                rowHeightPx = rowHeightPx,
+                                                itemCount = items.size,
+                                            )
+                                            if (drop != index) {
+                                                scope.launch {
+                                                    repo.reorderSong(playlist.id, items, index, drop)
+                                                        .onSuccess {
+                                                            onClearError()
+                                                            runCatching {
+                                                                CollabPlaylistExtras.logActivity(context, playlist.id, "reordered")
+                                                            }
+                                                        }
+                                                        .onFailure(onError)
+                                                }
+                                            }
+                                            dragDelta = 0f
+                                        },
+                                    )
+                                },
+                        )
                         IconButton(
                             onClick = {
                                 scope.launch {
@@ -861,6 +986,30 @@ private fun CollabPlaylistDetailSection(
             }
         }
 
+        // Activity feed toggle
+        TextButton(onClick = { showActivity = !showActivity }) {
+            Text(stringResource(R.string.collab_activity_title) + if (activityEntries.isNotEmpty()) " (${activityEntries.size})" else "")
+        }
+        if (showActivity) {
+            if (activityEntries.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.collab_activity_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    activityEntries.take(12).forEach { act ->
+                        Text(
+                            text = act.summary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+
         // Delete (owner) or Leave (member)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             if (isOwner) {
@@ -883,6 +1032,61 @@ private fun CollabPlaylistDetailSection(
                 }
             }
         }
+    }
+
+    commentTarget?.let { target ->
+        val commentsFlow = remember(playlist.id, target.itemId) {
+            CollabPlaylistExtras.observeComments(context, playlist.id, target.itemId).catch { }
+        }
+        val comments by commentsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+        AlertDialog(
+            onDismissRequest = { commentTarget = null },
+            title = { Text("${stringResource(R.string.collab_comments_title)} · ${target.title}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (comments.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.collab_comments_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        comments.takeLast(8).forEach { cm ->
+                            Text(
+                                text = "${cm.authorName}: ${cm.text}",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = commentDraft,
+                        onValueChange = { if (it.length <= 300) commentDraft = it },
+                        placeholder = { Text(stringResource(R.string.collab_comment_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val txt = commentDraft.trim()
+                        if (txt.isNotEmpty()) {
+                            commentDraft = ""
+                            scope.launch {
+                                CollabPlaylistExtras.addComment(context, playlist.id, target.itemId, target.title, txt)
+                                    .onFailure(onError)
+                            }
+                        }
+                    },
+                ) { Text(stringResource(R.string.collab_comment_send)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { commentTarget = null }) {
+                    Text(stringResource(R.string.close))
+                }
+            },
+        )
     }
 }
 
