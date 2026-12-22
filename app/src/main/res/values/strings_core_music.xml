@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="smart_playlists_title">Smart playlists</string>
+    <string name="smart_top_month">Top 50 this month</string>
+    <string name="smart_forgotten_favorites">Forgotten favorites</string>
+    <string name="smart_added_this_week">Added this week</string>
+    <string name="smart_downloaded_only">Downloaded only</string>
+    <string name="smart_never_played">Never played</string>
+    <string name="failover_played_from">Played from %1$s (fallback)</string>
+    <string name="filter_fuzzy_hint">Filter by title, artist, mood, language, or tag…</string>
+    <string name="track_tags_title">Tags &amp; note</string>
+    <string name="track_tags_hint">Comma-separated tags (e.g. gym, chill)</string>
+    <string name="track_note_hint">Personal note</string>
+    <string name="track_mood_hint">Mood</string>
+    <string name="track_language_hint">Language</string>
+    <string name="save">Save</string>
+</resources>
