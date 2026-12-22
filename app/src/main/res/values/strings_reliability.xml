@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diag_export_title">Export diagnostic bundle</string>
+    <string name="diag_export_subtitle">Share scrubbed playback and app diagnostics (cookies and tokens removed)</string>
+    <string name="diag_export_share">Share diagnostics</string>
+    <string name="diag_export_failed">Could not export diagnostic bundle.</string>
+    <string name="diag_section_title">Diagnostics &amp; Offline Storage</string>
+    <string name="download_queue_pause">Pause queue</string>
+    <string name="download_queue_resume">Resume queue</string>
+    <string name="download_queue_paused">Download queue paused</string>
+    <string name="download_queue_active">Download queue active</string>
+    <string name="cache_cap_label">Offline cache cap</string>
+    <string name="cache_cap_unlimited">Unlimited</string>
+    <string name="cache_cap_mb">%1$d MB</string>
+    <string name="cache_cap_gb">%1$.1f GB</string>
+    <string name="wifi_requeue_title">Auto re-queue on Wi-Fi</string>
+    <string name="wifi_requeue_subtitle">Retry paused or dropped Wi-Fi-only downloads automatically when Wi-Fi reconnects</string>
+    <string name="status_downloaded">Downloaded</string>
+    <string name="status_cached_full">Cached</string>
+    <string name="status_cached_partial">Partial cache</string>
+    <string name="status_downloading">Downloading</string>
+    <string name="diag_open_button">Diagnostics &amp; Queue</string>
+</resources>
