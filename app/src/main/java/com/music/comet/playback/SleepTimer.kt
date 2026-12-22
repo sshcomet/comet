@@ -30,6 +30,14 @@ object SleepTimer {
      */
     val afterTrack = MutableStateFlow(false)
 
+    /** Extend the running timer by [EXTEND_MINUTES] when the user shakes the phone. */
+    val shakeToExtendEnabled = MutableStateFlow(true)
+
+    /** Smoothly ramp playback volume down before stopping at the deadline. */
+    val fadeOutEnabled = MutableStateFlow(true)
+
+    const val EXTEND_MINUTES = 10
+
     /** Durations offered in the picker. */
     val PRESETS = listOf(15, 30, 45, 60)
 
@@ -69,6 +77,25 @@ object SleepTimer {
         minutes.value = null
         deadline.value = null
         afterTrack.value = false
+    }
+
+    /** Extends an active deadline by [extraMinutes]; returns false if no countdown is running. */
+    fun extend(extraMinutes: Int = EXTEND_MINUTES): Boolean {
+        val current = deadline.value ?: return false
+        val addMs = extraMinutes.coerceAtLeast(1) * 60_000L
+        deadline.value = current + addMs
+        minutes.value = (minutes.value ?: 0) + extraMinutes.coerceAtLeast(1)
+        return true
+    }
+
+    /** Smooth perceptual volume ramp (quadratic curve) over the final [fadeDurationMs]. */
+    fun calculateSmoothFadeVolume(
+        remainingMs: Long,
+        fadeDurationMs: Long = FADE_OUT_DURATION_MS,
+        fadeEnabled: Boolean = fadeOutEnabled.value,
+    ): Float {
+        val linear = calculateFadeVolume(remainingMs, fadeDurationMs, fadeEnabled)
+        return (linear * linear).coerceIn(0f, 1f)
     }
 
     /** How long is left, or null when no timer is running. */
