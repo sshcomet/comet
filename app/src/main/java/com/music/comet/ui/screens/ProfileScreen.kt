@@ -33,12 +33,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwitchAccount
 import androidx.compose.material.icons.rounded.Sync
@@ -69,6 +70,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.music.comet.R
+import com.music.comet.access.CometAccessUiBridge
+import com.music.comet.access.LocalCometAccessUi
+import com.music.comet.access.formatExpiryTimestamp
 import com.music.comet.connect.LanConnect
 import com.music.comet.data.listentogether.ListenTogether
 import com.music.comet.data.model.Account
@@ -140,11 +144,13 @@ fun ProfileScreen(
     val lanPeers by LanConnect.peers.collectAsStateWithLifecycle()
     val lanPaired by LanConnect.paired.collectAsStateWithLifecycle()
 
+    val cometAccess = LocalCometAccessUi.current
     val hasCustomPhoto = customProfilePhoto.isNotBlank() && File(customProfilePhoto).isFile
-    val avatarModel = remember(customProfilePhoto, account?.thumbnailUrl, signedIn) {
+    val cometPhotoUrl = cometAccess?.photoUrl
+    val avatarModel = remember(customProfilePhoto, cometPhotoUrl) {
         resolveProfilePhotoModel(
             customPath = customProfilePhoto,
-            accountPhotoUrl = if (signedIn) account?.thumbnailUrl else null,
+            accountPhotoUrl = cometPhotoUrl,
         )
     }
 
@@ -262,12 +268,9 @@ fun ProfileScreen(
         SettingsPageTitle(stringResource(R.string.profile))
 
         ProfileHeroCard(
-            signedIn = signedIn,
-            account = account,
-            channelName = channelName,
+            cometAccess = cometAccess,
             avatarModel = avatarModel,
             onAvatarClick = onAvatarOrPhotoClick,
-            onPrimaryAction = if (signedIn) onSwitchChannel else onSignIn,
         )
 
         Spacer(Modifier.height(16.dp))
@@ -354,6 +357,21 @@ fun ProfileScreen(
             header = stringResource(R.string.profile_connected_services),
         ) {
             SettingsRow(
+                icon = Icons.Rounded.PlayCircle,
+                title = "YouTube Music",
+                subtitle = when {
+                    !signedIn -> stringResource(R.string.tap_to_connect)
+                    !account?.name.isNullOrBlank() -> account?.name
+                    !channelName.isNullOrBlank() -> channelName
+                    else -> account?.email?.takeIf { it.isNotBlank() }
+                },
+                value = stringResource(
+                    if (signedIn) R.string.connected else R.string.off,
+                ),
+                onClick = if (signedIn) onSwitchChannel else onSignIn,
+            )
+            RowDivider()
+            SettingsRow(
                 iconPainter = painterResource(Res.drawable.spotify_logo),
                 title = stringResource(R.string.spotify),
                 value = stringResource(
@@ -415,14 +433,25 @@ fun ProfileScreen(
 
 @Composable
 private fun ProfileHeroCard(
-    signedIn: Boolean,
-    account: Account?,
-    channelName: String?,
+    cometAccess: CometAccessUiBridge?,
     avatarModel: Any?,
     onAvatarClick: () -> Unit,
-    onPrimaryAction: () -> Unit,
 ) {
     val cardShape = RoundedCornerShape(24.dp)
+    val displayName = cometAccess?.displayName?.takeIf { it.isNotBlank() }
+        ?: cometAccess?.signedInEmail?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.not_signed_in)
+    val emailSubtitle = cometAccess?.signedInEmail?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.profile_guest_subtitle)
+    val accessTimeLabel = when {
+        cometAccess == null -> null
+        cometAccess.isDeveloperAdmin -> "Developer"
+        cometAccess.accessExpiresAt != null -> listOfNotNull(
+            cometAccess.durationSummary,
+            formatExpiryTimestamp(cometAccess.accessExpiresAt),
+        ).joinToString(" · ")
+        else -> cometAccess.durationSummary
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -500,7 +529,7 @@ private fun ProfileHeroCard(
                 ) {
                     Text(
                         text = stringResource(
-                            if (signedIn) R.string.profile_signed_in_badge else R.string.profile_guest_badge,
+                            if (cometAccess != null) R.string.comet_access_section else R.string.profile_guest_badge,
                         ),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontSize = 11.sp,
@@ -512,13 +541,7 @@ private fun ProfileHeroCard(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = if (signedIn) {
-                        account?.name?.takeIf { it.isNotBlank() }
-                            ?: channelName
-                            ?: stringResource(R.string.signed_in)
-                    } else {
-                        stringResource(R.string.not_signed_in)
-                    },
+                    text = displayName,
                     style = MaterialTheme.typography.headlineMedium.copy(
                         fontWeight = FontWeight.Bold,
                     ),
@@ -528,13 +551,7 @@ private fun ProfileHeroCard(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = if (signedIn) {
-                        account?.email?.takeIf { it.isNotBlank() }
-                            ?: channelName
-                            ?: stringResource(R.string.youtube_music_account)
-                    } else {
-                        stringResource(R.string.profile_guest_subtitle)
-                    },
+                    text = emailSubtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -543,35 +560,35 @@ private fun ProfileHeroCard(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(44.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary)
-                .scaleClickable(scaleDown = 0.98f, onClick = onPrimaryAction),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(
-                    if (signedIn) R.string.switch_account else R.string.sign_in,
-                ),
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = MaterialTheme.colorScheme.onPrimary,
-            )
-            Spacer(Modifier.width(4.dp))
-            Icon(
-                imageVector = Icons.Rounded.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.size(18.dp),
-            )
+        if (!accessTimeLabel.isNullOrBlank()) {
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.background.copy(alpha = 0.55f))
+                    .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Schedule,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = accessTimeLabel,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

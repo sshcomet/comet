@@ -93,7 +93,6 @@ import com.music.comet.ui.haptics.rememberHaptics
 import com.music.comet.ui.components.songListSkeleton
 import com.music.comet.ui.components.VideoThumbnails
 import com.music.comet.ui.components.SearchPlayingBars
-import com.music.comet.ui.components.SignInBanner
 import com.music.comet.ui.components.feedMoreSkeleton
 import com.music.comet.ui.components.feedSkeleton
 import com.music.comet.ui.components.recentlyPlayedSkeleton
@@ -209,17 +208,6 @@ fun HomeScreen(
                     HomeMoodPillsRow(
                         onMoodClick = onMoodClick,
                         onExploreClick = onExploreClick,
-                    )
-                }
-            }
-            if (!signedIn && onSignIn != null) {
-                item {
-                    // Read in this item, so a scroll starting or ending
-                    // recomposes the banner alone.
-                    SignInBanner(
-                        onSignIn = onSignIn,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                        motion = LocalArtworkMotion.current && !listState.isScrollInProgress,
                     )
                 }
             }

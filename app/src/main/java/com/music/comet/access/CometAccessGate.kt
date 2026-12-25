@@ -134,15 +134,23 @@ fun CometAccessGate(
         val bridge = remember(
             user.email,
             user.displayName,
+            user.photoUrl,
+            uiState.userAccess?.displayName,
+            uiState.userAccess?.photoUrl,
+            uiState.userAccess?.accessExpiresAt,
             uiState.isDeveloperAdmin,
             durationSummary,
             uiState.userAccess?.boundDeviceName,
         ) {
             CometAccessUiBridge(
                 signedInEmail = user.email.orEmpty(),
-                displayName = user.displayName.orEmpty(),
+                displayName = uiState.userAccess?.displayName?.takeIf { it.isNotBlank() }
+                    ?: user.displayName.orEmpty(),
+                photoUrl = uiState.userAccess?.photoUrl?.takeIf { it.isNotBlank() }
+                    ?: user.photoUrl?.toString(),
                 isDeveloperAdmin = uiState.isDeveloperAdmin,
                 durationSummary = durationSummary,
+                accessExpiresAt = uiState.userAccess?.accessExpiresAt,
                 boundDeviceName = uiState.userAccess?.boundDeviceName,
                 onSignOut = triggerSignOut,
             )

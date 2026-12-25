@@ -119,8 +119,10 @@ fun formatExpiryTimestamp(expiresAt: Timestamp?): String {
 data class CometAccessUiBridge(
     val signedInEmail: String = "",
     val displayName: String = "",
+    val photoUrl: String? = null,
     val isDeveloperAdmin: Boolean = false,
     val durationSummary: String? = null,
+    val accessExpiresAt: Timestamp? = null,
     val boundDeviceName: String? = null,
     val onSignOut: () -> Unit = {},
 )
