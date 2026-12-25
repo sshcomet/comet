@@ -162,7 +162,7 @@ fun UpdateManagerSheet(
                 AppUpdateChecker.dismissRollbackPrompt()
                 AppUpdateChecker.installApk(context, prompt.file, allowDowngradeAttempt = true)
             },
-            onDismiss = AppUpdateChecker.dismissRollbackPrompt,
+            onDismiss = AppUpdateChecker::dismissRollbackPrompt,
         )
     }
 
