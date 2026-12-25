@@ -361,7 +361,7 @@ fun ProfileScreen(
                 title = "YouTube Music",
                 subtitle = when {
                     !signedIn -> stringResource(R.string.tap_to_connect)
-                    !account?.name.isNullOrBlank() -> account?.name
+                    !account?.name.isNullOrBlank() -> account.name
                     !channelName.isNullOrBlank() -> channelName
                     else -> account?.email?.takeIf { it.isNotBlank() }
                 },
