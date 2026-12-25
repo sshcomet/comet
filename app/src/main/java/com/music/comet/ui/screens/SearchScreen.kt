@@ -248,7 +248,7 @@ fun SearchScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = PAGE_GUTTER, end = 72.dp)
+                        .padding(start = PAGE_GUTTER, end = 112.dp)
                         .height(TopBarContentHeight),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -703,12 +703,12 @@ private fun TopResultCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = PAGE_GUTTER, vertical = 10.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-            .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
+            .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
             .longPressMenuClickable(onClick = onPlay, onLongClick = onLongPress)
             .contextClick(onLongPress)
-            .padding(14.dp),
+            .padding(16.dp),
     ) {
         Text(
             text = "TOP RESULT",
@@ -722,9 +722,9 @@ private fun TopResultCard(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .trackArtSize(60.dp, song.isVideo)
-                    .clip(RoundedCornerShape(10.dp))
-                    .thumbnailBorder(RoundedCornerShape(10.dp)),
+                    .trackArtSize(64.dp, song.isVideo)
+                    .clip(RoundedCornerShape(14.dp))
+                    .thumbnailBorder(RoundedCornerShape(14.dp)),
             )
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
@@ -1145,8 +1145,8 @@ private fun RecentSearchEntityRow(
                     contentDescription = null,
                     modifier = Modifier
                         .size(52.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .thumbnailBorder(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(12.dp))
+                        .thumbnailBorder(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                 )
                 if (isCurrent && isPlaying) {
@@ -1211,11 +1211,11 @@ private fun BrowseRow(item: BrowseItem, onClick: () -> Unit, onLongPress: (() ->
                 .size(52.dp)
                 .clip(
                     if (item.type == BrowseType.ARTIST) CircleShape
-                    else RoundedCornerShape(8.dp),
+                    else RoundedCornerShape(12.dp),
                 )
                 .thumbnailBorder(
                     if (item.type == BrowseType.ARTIST) CircleShape
-                    else RoundedCornerShape(8.dp),
+                    else RoundedCornerShape(12.dp),
                 )
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         )

@@ -85,6 +85,7 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Upgrade
 import com.music.comet.ui.haptics.Haptic
@@ -205,6 +206,7 @@ import com.music.comet.ui.screens.SPOTIFY_BROWSE_ID
 import com.music.comet.ui.screens.libraryLinks
 import com.music.comet.ui.screens.CACHE_FOLDER_BROWSE_ID
 import com.music.comet.ui.screens.SignatureApiEditor
+import com.music.comet.ui.screens.ProfileScreen
 import com.music.comet.ui.screens.SettingsScreen
 import com.music.comet.ui.screens.SourceEditorAlert
 import com.music.comet.ui.screens.SourcesScreen
@@ -3009,6 +3011,37 @@ private fun CometApp(
                                 onOpenDialog = { discordDialog = it },
                                 contentPadding = listPadding,
                             )
+                        } else if (pageRoute == AppRoute.Profile) {
+                            ProfileScreen(
+                                signedIn = signedIn,
+                                account = account,
+                                channelName = selectedChannelName,
+                                onSignIn = {
+                                    navigator.clear()
+                                    webSession = WebSessionMode.SIGN_IN
+                                },
+                                onSwitchChannel = {
+                                    viewModel.loadChannels()
+                                    showAccountSelector = true
+                                },
+                                onSignOut = { viewModel.signOut() },
+                                onOpenAccountScrobbling = { navigator.push(AppRoute.AccountScrobbling) },
+                                onOpenHistory = {
+                                    navigator.push(AppRoute.History)
+                                    viewModel.loadHistory()
+                                },
+                                onOpenReplay = {
+                                    replayLandingPage = ReplayStoryPage.INTRO
+                                    navigator.push(AppRoute.Replay)
+                                },
+                                onOpenDownloads = { navigator.push(AppRoute.Downloads) },
+                                onOpenSpotify = { navigator.push(AppRoute.Spotify) },
+                                onOpenDiscord = { navigator.push(AppRoute.Discord) },
+                                onOpenListenTogether = { navigator.push(AppRoute.ListenTogether) },
+                                onOpenLanConnect = { navigator.push(AppRoute.LanConnect) },
+                                onOpenSettings = { navigator.push(AppRoute.Settings) },
+                                contentPadding = listPadding,
+                            )
                         } else if (pageRoute == AppRoute.AccountScrobbling) {
                             AccountAndScrobblingScreen(
                                 signedIn = signedIn,
@@ -3100,6 +3133,7 @@ private fun CometApp(
                                 },
                                 onSignOut = { viewModel.signOut() },
                                 onAccountScrobbling = { navigator.push(AppRoute.AccountScrobbling) },
+                                onOpenProfile = { navigator.push(AppRoute.Profile) },
                                 onEqualizer = { navigator.push(AppRoute.Equalizer) },
                                 onOpenReplay = {
                                     replayLandingPage = ReplayStoryPage.INTRO
@@ -3918,6 +3952,7 @@ private fun CometApp(
                         AppRoute.DriveDevices -> stringResource(R.string.drive_devices_title)
                         AppRoute.Equalizer -> stringResource(R.string.equalizer)
                         AppRoute.Settings -> stringResource(R.string.settings)
+                        AppRoute.Profile -> stringResource(R.string.profile)
                         is AppRoute.SettingsSection -> stringResource(route.category.title)
                         is AppRoute.SettingsChoice -> stringResource(route.choice.title)
                         AppRoute.EqualizerPresets -> stringResource(R.string.equalizer_preset)
@@ -4124,17 +4159,20 @@ private fun CometApp(
                             if (route != AppRoute.Downloads) {
                                 TopBarDownloadButton(onClick = { navigator.push(AppRoute.Downloads) })
                             }
-                            // Not on a release page, whose pill already carries
-                            // three of its own controls — Apple Music leaves the
-                            // profile off its album pages too.
-                            if (!isReleaseDetail) TopBarAccountButton(
+                            // Separate Settings gear button and Profile avatar button
+                            // so Settings and Profile are distinct, one-tap destinations.
+                            if (!isReleaseDetail) IconButton(
+                                onClick = { navigator.push(AppRoute.Settings) },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Settings,
+                                    contentDescription = stringResource(R.string.settings),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            if (!isReleaseDetail && route != AppRoute.Profile) TopBarAccountButton(
                                 account = account,
-                                onClick = {
-                                    if (signedIn) {
-                                        viewModel.loadChannels()
-                                        showAccountSelector = true
-                                    } else navigator.push(AppRoute.Settings)
-                                },
+                                onClick = { navigator.push(AppRoute.Profile) },
                                 onSwipeProfile = { forward -> viewModel.stepProfile(forward) },
                             )
                         }

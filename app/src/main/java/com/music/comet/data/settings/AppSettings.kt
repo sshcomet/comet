@@ -949,6 +949,8 @@ object AppSettings {
     val discordUsername = MutableStateFlow("")
     val discordName = MutableStateFlow("")
     val discordAvatar = MutableStateFlow("")
+    /** Absolute path to a user-selected local profile picture, or "" when unset. */
+    val customProfilePhoto = MutableStateFlow("")
 
     val discordRpcEnabled = MutableStateFlow(true)
 
@@ -1415,6 +1417,7 @@ object AppSettings {
         discordUsername.value = prefs.getString(KEY_DISCORD_USERNAME, "").orEmpty()
         discordName.value = prefs.getString(KEY_DISCORD_NAME, "").orEmpty()
         discordAvatar.value = prefs.getString(KEY_DISCORD_AVATAR, "").orEmpty()
+        customProfilePhoto.value = prefs.getString(KEY_CUSTOM_PROFILE_PHOTO, "").orEmpty()
         discordRpcEnabled.value = prefs.getBoolean(KEY_DISCORD_RPC_ENABLED, true)
         discordUseDetails.value = prefs.getBoolean(KEY_DISCORD_USE_DETAILS, false)
         discordShowAudioQuality.value = prefs.getBoolean(KEY_DISCORD_SHOW_AUDIO_QUALITY, true)
@@ -2355,6 +2358,11 @@ object AppSettings {
             .apply()
     }
 
+    fun setCustomProfilePhoto(path: String) {
+        customProfilePhoto.value = path
+        prefs.edit().putString(KEY_CUSTOM_PROFILE_PHOTO, path).apply()
+    }
+
     fun setDiscordRpcEnabled(value: Boolean) {
         discordRpcEnabled.value = value
         prefs.edit().putBoolean(KEY_DISCORD_RPC_ENABLED, value).apply()
@@ -2885,6 +2893,7 @@ object AppSettings {
     private const val KEY_DISCORD_BUTTON_2_TEXT = "discord_button_2_text"
     private const val KEY_DISCORD_BUTTON_2_VISIBLE = "discord_button_2_visible"
     private const val KEY_DISCORD_INFO_DISMISSED = "discord_info_dismissed"
+    private const val KEY_CUSTOM_PROFILE_PHOTO = "custom_profile_photo"
     private const val KEY_LAST_VERSION_CODE = "last_version_code"
 }
 

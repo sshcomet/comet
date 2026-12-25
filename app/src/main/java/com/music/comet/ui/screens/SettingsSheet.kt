@@ -13,6 +13,7 @@ import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -208,6 +209,7 @@ fun SettingsScreen(
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
     onAccountScrobbling: () -> Unit,
+    onOpenProfile: () -> Unit = onAccountScrobbling,
     onEqualizer: () -> Unit,
     onOpenReplay: () -> Unit,
     /** Opens [DriveBackupScreen], under Backup and Restore. */
@@ -504,27 +506,37 @@ fun SettingsScreen(
             )
 
             SearchableSettingsGroup(search) {
+                val profileTitle = stringResource(R.string.profile)
                 val accountTitle = stringResource(R.string.account_integrations)
-                // What the row opens is the scrobbling screen, so the services it
-                // signs into are worth typing at this field even though none of
-                // them is named on the row itself.
-                row(accountTitle, "scrobbling", "last.fm", "listenbrainz") {
-                    val avatarUrl = account?.thumbnailUrl?.takeIf { signedIn }
+                row(profileTitle, "profile", "account", "sign in", "switch profile") {
+                    val customPhoto by AppSettings.customProfilePhoto.collectAsStateWithLifecycle()
+                    val avatarModel = remember(customPhoto, account?.thumbnailUrl, signedIn) {
+                        resolveProfilePhotoModel(customPhoto, if (signedIn) account?.thumbnailUrl else null)
+                    }
                     SettingsRow(
                         icon = SfIcons.Person,
-                        iconContent = avatarUrl?.let { url ->
+                        iconContent = avatarModel?.let { model ->
                             {
                                 AsyncImage(
-                                    model = url,
+                                    model = model,
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(ICON_SIZE).clip(CircleShape),
+                                    modifier = Modifier.size(34.dp).clip(CircleShape).thumbnailBorder(CircleShape),
                                 )
                             }
                         },
-                        title = accountTitle,
-                        subtitle = account?.email?.takeIf { it.isNotBlank() }
+                        title = profileTitle,
+                        subtitle = account?.name?.takeIf { it.isNotBlank() && signedIn }
+                            ?: account?.email?.takeIf { it.isNotBlank() && signedIn }
                             ?: stringResource(if (signedIn) R.string.signed_in else R.string.not_signed_in),
+                        onClick = onOpenProfile,
+                    )
+                }
+                row(accountTitle, "scrobbling", "last.fm", "listenbrainz", "integrations") {
+                    SettingsRow(
+                        icon = Icons.Rounded.Sync,
+                        title = accountTitle,
+                        subtitle = stringResource(R.string.scrobbling),
                         onClick = onAccountScrobbling,
                     )
                 }
@@ -2582,9 +2594,13 @@ internal fun AccountCard(
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (account?.thumbnailUrl != null) {
+        val customPhoto by AppSettings.customProfilePhoto.collectAsStateWithLifecycle()
+        val avatarModel = remember(customPhoto, account?.thumbnailUrl) {
+            resolveProfilePhotoModel(customPhoto, account?.thumbnailUrl)
+        }
+        if (avatarModel != null) {
             AsyncImage(
-                model = account.thumbnailUrl,
+                model = avatarModel,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.size(52.dp).clip(CircleShape).thumbnailBorder(CircleShape),
@@ -2745,14 +2761,15 @@ private fun bitPerfectSubtitle(mode: BitPerfectMode, status: BitPerfectOutput.St
 
 // ---- Building blocks --------------------------------------------------------
 
-internal val GroupShape = RoundedCornerShape(14.dp)
+internal val GroupShape = RoundedCornerShape(22.dp)
 internal val GROUP_INSET = 16.dp
-internal val ROW_INSET = 16.dp
-internal val ICON_SIZE = 22.dp
+internal val ROW_INSET = 14.dp
+internal val ICON_WELL_SIZE = 34.dp
+internal val ICON_SIZE = 19.dp
 internal val ICON_GAP = 14.dp
 
 /** Where a row's text starts — dividers are inset to match, as on iOS. */
-internal val TEXT_INSET = ROW_INSET + ICON_SIZE + ICON_GAP
+internal val TEXT_INSET = ROW_INSET + ICON_WELL_SIZE + ICON_GAP
 
 /**
  * What is typed into the field under the Settings title, and whether anything
@@ -2908,7 +2925,8 @@ internal fun SettingsGroup(
             .fillMaxWidth()
             .padding(horizontal = GROUP_INSET)
             .clip(GroupShape)
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), GroupShape),
     ) {
         content()
     }
@@ -2991,26 +3009,41 @@ internal fun SettingsRow(
             .fillMaxWidth()
             .then(if (onClick != null && enabled) Modifier.clickable(onClick = onClick) else Modifier)
             .alpha(if (enabled) 1f else 0.45f)
-            .heightIn(min = 52.dp)
-            .padding(horizontal = ROW_INSET, vertical = 12.dp),
+            .heightIn(min = 56.dp)
+            .padding(horizontal = ROW_INSET, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (iconContent != null) {
-            iconContent()
-        } else if (iconPainter != null) {
-            Icon(
-                painter = iconPainter,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.size(ICON_SIZE),
-            )
-        } else if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.size(ICON_SIZE),
-            )
+            Box(
+                modifier = Modifier.size(ICON_WELL_SIZE),
+                contentAlignment = Alignment.Center,
+            ) {
+                iconContent()
+            }
+        } else if (iconPainter != null || icon != null) {
+            Box(
+                modifier = Modifier
+                    .size(ICON_WELL_SIZE)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.background.copy(alpha = 0.55f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (iconPainter != null) {
+                    Icon(
+                        painter = iconPainter,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(ICON_SIZE),
+                    )
+                } else if (icon != null) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(ICON_SIZE),
+                    )
+                }
+            }
         }
         Spacer(Modifier.width(ICON_GAP))
         Column(Modifier.weight(1f)) {

@@ -143,7 +143,7 @@ private const val TOP_PICK_RATIO = 0.88f
 
 private val TOP_PICK_MAX_WIDTH = 360.dp
 
-private val TopPickShape = RoundedCornerShape(22.dp)
+private val TopPickShape = RoundedCornerShape(26.dp)
 
 private fun topPickWidth(available: Dp): Dp = (available - 64.dp).coerceIn(220.dp, TOP_PICK_MAX_WIDTH)
 
@@ -419,16 +419,16 @@ private fun TopPickCard(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(16.dp)
-                    .size(34.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.22f)),
+                    .background(Color.White),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.PlayArrow,
                     contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
+                    tint = Color.Black,
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }

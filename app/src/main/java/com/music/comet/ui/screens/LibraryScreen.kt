@@ -271,7 +271,7 @@ fun LibraryScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = PAGE_GUTTER, end = 72.dp)
+                                    .padding(start = PAGE_GUTTER, end = 112.dp)
                                     .height(TopBarContentHeight),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -472,11 +472,20 @@ fun LibraryScreen(
                                 }
                                 Spacer(Modifier.weight(1f))
                                 if (activeCount != null && activeCount > 0) {
-                                    Text(
-                                        text = activeCount.toString(),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
+                                            .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), CircleShape)
+                                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = activeCount.toString(),
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                                 Box(
                                     modifier = Modifier
@@ -769,7 +778,7 @@ private fun LibraryFilterChipsRow(
                         if (isSelected) Modifier
                         else Modifier.border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape),
                     )
-                    .padding(horizontal = 15.dp, vertical = 7.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -793,7 +802,7 @@ private fun LibraryQuickActionsGrid(actions: List<LibraryQuickAction>) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = PAGE_GUTTER)
-            .padding(top = 4.dp, bottom = 18.dp),
+            .padding(top = 6.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         actions.chunked(2).forEach { row ->
@@ -805,29 +814,37 @@ private fun LibraryQuickActionsGrid(actions: List<LibraryQuickAction>) {
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 50.dp)
+                            .heightIn(min = 56.dp)
                             .scaleClickable(scaleDown = 0.96f, onClick = action.onClick)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f))
-                            .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
+                            .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+                            .padding(start = 10.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val drawableId = action.drawableRes
-                        val icon = action.icon
-                        when {
-                            drawableId != null -> Icon(
-                                painter = androidx.compose.ui.res.painterResource(drawableId),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            icon != null -> Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.size(18.dp),
-                            )
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.55f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            val drawableId = action.drawableRes
+                            val icon = action.icon
+                            when {
+                                drawableId != null -> Icon(
+                                    painter = androidx.compose.ui.res.painterResource(drawableId),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                icon != null -> Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                         Spacer(Modifier.width(10.dp))
                         Text(
@@ -839,6 +856,7 @@ private fun LibraryQuickActionsGrid(actions: List<LibraryQuickAction>) {
                             color = MaterialTheme.colorScheme.onBackground,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
@@ -888,7 +906,7 @@ private fun LazyListScope.libraryListRows(
     items(shelf.items.size, key = { index -> "list:${shelf.title}:$index:${shelf.items[index].title}" }) { index ->
         val item = shelf.items[index]
         val isArtist = item.browseId?.startsWith("UC") == true && item.videoId == null
-        val shape = if (isArtist) CircleShape else RoundedCornerShape(10.dp)
+        val shape = if (isArtist) CircleShape else RoundedCornerShape(14.dp)
         val isPinned = item.browseId != null && item.browseId in pinnedPlaylists
         Row(
             modifier = Modifier
@@ -898,7 +916,7 @@ private fun LazyListScope.libraryListRows(
                     onLongClick = { onItemLongPress(item) },
                 )
                 .contextClick { onItemLongPress(item) }
-                .padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
+                .padding(horizontal = PAGE_GUTTER, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -907,7 +925,7 @@ private fun LazyListScope.libraryListRows(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(52.dp)
+                    .size(54.dp)
                     .clip(shape)
                     .thumbnailBorder(shape)
                     .background(MaterialTheme.colorScheme.surfaceVariant),
@@ -915,15 +933,19 @@ private fun LazyListScope.libraryListRows(
             Column(Modifier.weight(1f)) {
                 Text(
                     text = item.title,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (item.subtitle.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = item.subtitle,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -938,18 +960,27 @@ private fun LazyListScope.libraryListRows(
                     modifier = Modifier.size(16.dp),
                 )
             }
-            Icon(
-                imageVector = CometIcons.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                modifier = Modifier.size(18.dp),
-            )
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
+                    .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = CometIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
         if (index < shelf.items.lastIndex) {
             HorizontalDivider(
                 modifier = Modifier.padding(start = ROW_DIVIDER_INSET),
                 thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
             )
         }
     }

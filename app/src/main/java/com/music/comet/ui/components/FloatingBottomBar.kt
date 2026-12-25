@@ -284,7 +284,9 @@ fun FloatingBottomBar(
                         scaleY = 1f - lag * STRETCH * SQUASH
                     }
                     .clip(pillShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                    .background(
+                        if (useGlass) glassContentColor() else MaterialTheme.colorScheme.primary,
+                    ),
             )
         }
 
@@ -339,17 +341,22 @@ fun FloatingBottomBar(
             // A real glass pill samples whatever artwork is behind it, not the
             // theme's surface color, so a fixed onSurfaceVariant gray can lose
             // contrast against it. Glass mode reads luminance off the surface
-            // color instead and picks pure black or white, same as the tint
-            // Echo's floating nav bar uses for its own liquid glass.
+            // color instead and picks pure black or white, inverted inside the
+            // solid active indicator pill.
             val glassTint = glassContentColor()
-            val adaptiveTint = if (useGlass) glassTint else null
+            val selectedTint = if (useGlass) {
+                if (glassTint == Color.White) Color.Black else Color.White
+            } else {
+                MaterialTheme.colorScheme.onPrimary
+            }
+            val unselectedTint = if (useGlass) glassTint.copy(alpha = 0.68f) else null
             tabs.forEachIndexed { index, tab ->
                 BottomBarItem(
                     tab = tab,
                     selected = index == selectedIndex,
                     glassSpec = glassSpec,
-                    selectedTint = adaptiveTint,
-                    unselectedTint = adaptiveTint?.copy(alpha = 0.65f),
+                    selectedTint = selectedTint,
+                    unselectedTint = unselectedTint,
                     onClick = { onTabSelected(index) },
                     onActiveTabTap = onActiveTabTap,
                     modifier = Modifier.weight(1f),
@@ -374,14 +381,14 @@ private fun BottomBarItem(
     // The same spring the indicator rides, so the glyph arriving and the glass
     // arriving are one movement rather than two that nearly agree.
     val scale by animateFloatAsState(
-        targetValue = if (selected) 1.08f else 1f,
+        targetValue = if (selected) 1.06f else 1f,
         animationSpec = glassSpec,
         label = "tabScale",
     )
     val haptics = rememberHaptics()
     val tint by animateColorAsState(
         targetValue = if (selected) {
-            selectedTint ?: MaterialTheme.colorScheme.primary
+            selectedTint ?: MaterialTheme.colorScheme.onPrimary
         } else {
             unselectedTint ?: MaterialTheme.colorScheme.onSurfaceVariant
         },

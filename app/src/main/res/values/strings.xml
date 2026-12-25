@@ -1436,4 +1436,26 @@
     <string name="auto_local_permission_title">Allow access to music on your phone</string>
     <string name="auto_local_permission_subtitle">Open Comet on your phone to allow it</string>
     <string name="auto_party_ended">The party has ended</string>
+    <string name="profile">Profile</string>
+    <string name="greeting_morning">Good morning</string>
+    <string name="greeting_afternoon">Good afternoon</string>
+    <string name="greeting_evening">Good evening</string>
+    <string name="greeting_hi_name">Hi, %1$s</string>
+    <string name="profile_guest_subtitle">Sign in to sync your library, likes and history</string>
+    <string name="profile_quick_access">Quick access</string>
+    <string name="profile_connected_services">Connected services</string>
+    <string name="profile_listening">Listening &amp; account</string>
+    <string name="profile_signed_in_badge">Signed in</string>
+    <string name="profile_guest_badge">Guest</string>
+    <string name="profile_open_settings">App settings</string>
+    <string name="profile_open_settings_subtitle">Playback, appearance, storage and downloads</string>
+    <string name="profile_photo">Profile photo</string>
+    <string name="profile_photo_upload">Upload photo</string>
+    <string name="profile_photo_change">Choose new photo</string>
+    <string name="profile_photo_remove">Remove photo</string>
+    <string name="profile_photo_subtitle_empty">Choose a picture from your device</string>
+    <string name="profile_photo_subtitle_set">Using custom photo · tap to change or remove</string>
+    <string name="profile_photo_updated">Profile photo updated</string>
+    <string name="profile_photo_removed">Profile photo removed</string>
+    <string name="profile_photo_failed">Couldn\'t load selected image</string>
 </resources>

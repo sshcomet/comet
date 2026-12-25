@@ -3,6 +3,7 @@ package com.music.comet.ui.components
 import com.music.comet.sharedui.resources.*
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -83,6 +84,7 @@ fun SearchField(
                     Modifier
                         .height(48.dp)
                         .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                        .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), CircleShape)
                 },
             )
             // Asymmetric: the magnifier is a button now and wants a real touch

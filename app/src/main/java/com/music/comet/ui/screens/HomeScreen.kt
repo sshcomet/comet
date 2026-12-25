@@ -65,7 +65,9 @@ import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Storage
+import com.music.comet.R
 import com.music.comet.ui.icons.CometIcons
 import coil3.compose.AsyncImage
 import com.music.comet.data.model.CARD_ART_PX
@@ -77,6 +79,7 @@ import com.music.comet.data.model.Song
 import com.music.comet.data.model.TopPick
 import com.music.comet.data.model.TopPickMood
 import com.music.comet.data.model.UiState
+import java.util.Calendar
 import java.util.Locale
 import com.music.comet.data.model.artworkAt
 import com.music.comet.ui.components.MessageState
@@ -199,7 +202,7 @@ fun HomeScreen(
             },
         ) {
             if (title != null) {
-                item { HomeTitle(title) }
+                item { HomeTitle(title = title, listenerName = listenerName) }
             }
             if (onMoodClick != null) {
                 item(key = "mood-pills") {
@@ -318,19 +321,20 @@ private fun YourPlaylistsQuickGrid(
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .height(56.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f))
+                            .height(60.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
                             .border(
                                 width = 0.5.dp,
-                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
-                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                                shape = RoundedCornerShape(14.dp),
                             )
                             .longPressMenuClickable(
                                 onClick = { onItemClick(item) },
                                 onLongClick = onLongClick,
                             )
-                            .contextClick(onLongClick),
+                            .contextClick(onLongClick)
+                            .padding(start = 6.dp, end = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val art = item.thumbnailUrl?.artworkAt(ROW_ART_PX)
@@ -340,24 +344,27 @@ private fun YourPlaylistsQuickGrid(
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(56.dp)
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(MaterialTheme.colorScheme.surfaceVariant),
                             )
                         } else {
                             Box(
                                 modifier = Modifier
-                                    .size(56.dp)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f)),
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.background.copy(alpha = 0.5f)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.LibraryMusic,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(22.dp),
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
                         }
+                        Spacer(Modifier.width(10.dp))
                         Text(
                             text = item.title,
                             style = MaterialTheme.typography.titleSmall.copy(
@@ -368,9 +375,7 @@ private fun YourPlaylistsQuickGrid(
                             color = MaterialTheme.colorScheme.onBackground,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 10.dp),
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
@@ -519,15 +524,15 @@ fun CompactTrackRow(
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.trackArtSize(50.dp, isVideo)) {
+        Box(Modifier.trackArtSize(52.dp, isVideo)) {
             AsyncImage(
                 model = thumbnailUrl.artworkAt(ROW_ART_PX),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .matchParentSize()
-                    .clip(RoundedCornerShape(8.dp))
-                    .thumbnailBorder(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(12.dp))
+                    .thumbnailBorder(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             )
             if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
@@ -559,6 +564,31 @@ fun CompactTrackRow(
                 )
             }
         }
+        Spacer(Modifier.width(8.dp))
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(
+                    if (isCurrent) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+                )
+                .border(
+                    width = 0.5.dp,
+                    color = if (isCurrent) Color.Transparent
+                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                    shape = CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = null,
+                tint = if (isCurrent) MaterialTheme.colorScheme.onPrimary
+                else MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(18.dp),
+            )
+        }
         if (onLongPress != null && showMoreButton) {
             RowMoreButton(
                 onClick = onLongPress,
@@ -570,17 +600,32 @@ fun CompactTrackRow(
 }
 
 /**
- * Clean header on Home with the Comet logo next to the title.
+ * Clean expressive header on Home with the Comet mark, time-of-day greeting,
+ * and room on the trailing edge for the floating Settings & Profile buttons.
  */
 @Composable
 private fun HomeTitle(
     title: String,
+    listenerName: String? = null,
     modifier: Modifier = Modifier,
 ) {
+    val firstName = listenerName?.trim()?.substringBefore(' ')?.takeIf { it.isNotBlank() }
+    val greetingRes = remember {
+        when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+            in 5..11 -> R.string.greeting_morning
+            in 12..17 -> R.string.greeting_afternoon
+            else -> R.string.greeting_evening
+        }
+    }
+    val heading = if (firstName != null) {
+        androidx.compose.ui.res.stringResource(R.string.greeting_hi_name, firstName)
+    } else {
+        title
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = PAGE_GUTTER, end = 72.dp)
+            .padding(start = PAGE_GUTTER, end = 112.dp)
             .height(TopBarContentHeight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -589,19 +634,37 @@ private fun HomeTitle(
             contentDescription = stringResource(Res.string.app_name),
             contentScale = ContentScale.Crop,
             modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .thumbnailBorder(RoundedCornerShape(10.dp)),
+                .size(38.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .thumbnailBorder(RoundedCornerShape(12.dp)),
         )
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Spacer(Modifier.width(12.dp))
+        Column {
+            if (firstName != null) {
+                Text(
+                    text = androidx.compose.ui.res.stringResource(greetingRes),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.3.sp,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = heading,
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.4).sp,
+                ),
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -619,7 +682,7 @@ private val HOME_MOOD_PILLS = listOf(
     TopPickMood.GAMING,
 )
 
-/** Horizontal mood filter pills directly under the Home header. */
+/** Horizontal filter pills directly under the Home header, led by a high-contrast All pill. */
 @Composable
 private fun HomeMoodPillsRow(
     onMoodClick: (TopPickMood, String) -> Unit,
@@ -630,8 +693,31 @@ private fun HomeMoodPillsRow(
     ShelfRow(
         contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.padding(top = 8.dp, bottom = 14.dp),
+        modifier = Modifier.padding(top = 10.dp, bottom = 14.dp),
     ) {
+        item(key = "home-pill-all") {
+            Box(
+                modifier = Modifier
+                    .scaleClickable(scaleDown = 0.95f) {
+                        haptics.play(Haptic.Tap)
+                    }
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "All",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.1.sp,
+                    ),
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    maxLines = 1,
+                )
+            }
+        }
         items(moods, key = { it.name }) { mood ->
             val label = stringResource(mood.titleRes())
             Box(
@@ -641,9 +727,9 @@ private fun HomeMoodPillsRow(
                         onMoodClick(mood, label)
                     }
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.68f))
-                    .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape)
-                    .padding(horizontal = 15.dp, vertical = 7.dp),
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f))
+                    .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), CircleShape)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -667,9 +753,9 @@ private fun HomeMoodPillsRow(
                             onExploreClick()
                         }
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f))
-                        .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), CircleShape)
-                        .padding(start = 14.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                        .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.48f), CircleShape)
+                        .padding(start = 15.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -713,7 +799,7 @@ internal fun SectionHeader(
     val displaySubtitle = localizeShelfSubtitle(subtitle)
     Row(
         modifier = Modifier
-            .padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 6.dp, bottom = 10.dp)
+            .padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 8.dp, bottom = 12.dp)
             .fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -723,9 +809,9 @@ internal fun SectionHeader(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .thumbnailBorder(RoundedCornerShape(8.dp))
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .thumbnailBorder(RoundedCornerShape(10.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             )
             Spacer(Modifier.width(12.dp))
@@ -743,7 +829,10 @@ internal fun SectionHeader(
             }
             Text(
                 text = displayTitle,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = 21.sp,
+                    letterSpacing = (-0.3).sp,
+                ),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 2,
@@ -751,14 +840,31 @@ internal fun SectionHeader(
             )
         }
         if (onShowAll != null) {
-            Text(
-                text = stringResource(Res.string.show_all),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
+            Row(
                 modifier = Modifier
+                    .padding(start = 10.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
+                    .border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), CircleShape)
                     .clickable(onClick = onShowAll)
-                    .padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
-            )
+                    .padding(start = 12.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(Res.string.show_all),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Icon(
+                    imageVector = CometIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
         }
     }
 }
@@ -1016,8 +1122,8 @@ fun VideoShelfCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(VIDEO_ASPECT)
-                .clip(RoundedCornerShape(12.dp))
-                .thumbnailBorder(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .thumbnailBorder(RoundedCornerShape(16.dp))
                 .background(placeholderColor),
         ) {
             AsyncImage(
@@ -1028,7 +1134,27 @@ fun VideoShelfCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-            if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
+            if (isCurrent && isPlaying) {
+                SearchPlayingBars(Modifier.align(Alignment.Center))
+            } else {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.58f))
+                        .border(0.5.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
         }
         Spacer(Modifier.height(8.dp))
         Text(
@@ -1244,7 +1370,7 @@ internal fun ShelfCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(1f)
-                        .clip(RoundedCornerShape(12.dp)),
+                        .clip(RoundedCornerShape(16.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     MeshGradientBackground(
@@ -1286,8 +1412,8 @@ internal fun ShelfCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .thumbnailBorder(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(16.dp))
+                        .thumbnailBorder(RoundedCornerShape(16.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                 ) {
                     AsyncImage(
@@ -1296,7 +1422,27 @@ internal fun ShelfCard(
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
+                    if (isCurrent && isPlaying) {
+                        SearchPlayingBars(Modifier.align(Alignment.Center))
+                    } else if (item.videoId != null || item.browseId?.startsWith("VL") == true || item.browseId?.startsWith("MPRE") == true) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(8.dp)
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.56f))
+                                .border(0.5.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -553,7 +553,11 @@ fun TopBarAccountButton(
                 )
             },
     ) {
-        val photo = account?.thumbnailUrl
+        val customPhoto by AppSettings.customProfilePhoto.collectAsStateWithLifecycle()
+        val photo = remember(customPhoto, account?.thumbnailUrl) {
+            val file = customPhoto.takeIf { it.isNotBlank() }?.let { java.io.File(it) }?.takeIf { it.isFile }
+            file ?: account?.thumbnailUrl?.takeIf { it.isNotBlank() }
+        }
         if (photo != null) {
             AsyncImage(
                 model = photo,
