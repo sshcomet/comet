@@ -524,7 +524,7 @@ fun LibraryScreen(
                     }
 
                     if (!signedIn) {
-                        if (selectedFilter == LibraryFilterTab.PLAYLISTS && localPlaylistItems.isNotEmpty()) {
+                        if ((selectedFilter == LibraryFilterTab.PLAYLISTS || selectedFilter == LibraryFilterTab.ALL) && localPlaylistItems.isNotEmpty()) {
                             val localPlaylistsShelf = HomeShelf(title = PLAYLISTS, items = localPlaylistItems)
                                 .pinnedFirst(pinnedPlaylists)
                                 .sortedForLibrary(activeSort)
@@ -545,7 +545,8 @@ fun LibraryScreen(
                                     onItemLongPress = onShelfItemLongPress,
                                 )
                             }
-                        } else if (deviceItems.isNotEmpty() && selectedFilter == LibraryFilterTab.ALL) {
+                        }
+                        if (deviceItems.isNotEmpty() && selectedFilter == LibraryFilterTab.ALL) {
                             item(key = "shelf:$onDevice") {
                                 val onDeviceShelf = HomeShelf(title = onDevice, items = deviceItems)
                                 LibraryGridShelf(
@@ -573,10 +574,12 @@ fun LibraryScreen(
                             }
                             is UiState.Success -> {
                                 val rawShelves = state.data.shelves
-                                val playlistsShelf = rawShelves.firstOrNull { it.title == PLAYLISTS }
-                                    ?.pinnedFirst(pinnedPlaylists)
-                                    ?.sortedForLibrary(activeSort)
-                                    ?.let { if (!sortAscending && activeSort == LibrarySort.DEFAULT) it.copy(items = it.items.reversed()) else it }
+                                val remotePlaylists = rawShelves.firstOrNull { it.title == PLAYLISTS }?.items.orEmpty()
+                                val mergedPlaylists = (localPlaylistItems + remotePlaylists).distinctBy { it.browseId ?: it.title }
+                                val playlistsShelf = if (mergedPlaylists.isEmpty()) null else HomeShelf(title = PLAYLISTS, items = mergedPlaylists)
+                                    .pinnedFirst(pinnedPlaylists)
+                                    .sortedForLibrary(activeSort)
+                                    .let { if (!sortAscending && activeSort == LibrarySort.DEFAULT) it.copy(items = it.items.reversed()) else it }
 
                                 if (selectedFilter == LibraryFilterTab.ALL) {
                                     if (playlistsShelf != null && playlistsShelf.items.isNotEmpty()) {

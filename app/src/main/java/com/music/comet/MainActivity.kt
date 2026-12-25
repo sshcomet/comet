@@ -3725,7 +3725,7 @@ private fun CometApp(
                                 pullState = libraryPull,
                                 contentPadding = listPadding,
                                 links = libraryLinks(),
-                                deviceItems = libraryDeviceItems(downloadedReleases) + localPlaylistItems,
+                                deviceItems = libraryDeviceItems(downloadedReleases),
                                 quickActions = listOf(
                                     LibraryQuickAction(
                                         label = stringResource(R.string.auto_liked),

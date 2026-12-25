@@ -10618,8 +10618,13 @@ class PlaybackService : MediaLibraryService() {
                     )
                 }
                 MEDIA_PLAYLISTS_ID -> {
+                    val localCards = localPlaylistCards()
                     if (com.music.comet.data.innertube.Innertube.identity == null) {
-                        listOf(createLoginPromptItem()).also { promptSignIn() }
+                        if (localCards.isNotEmpty()) {
+                            localCards.map(::shelfToGridPlaylistItem)
+                        } else {
+                            listOf(createLoginPromptItem()).also { promptSignIn() }
+                        }
                     } else {
                         val snapshot = snapshotPlaylistCards()
                         val playlists = if (snapshot.isNotEmpty()) {
@@ -10633,13 +10638,15 @@ class PlaybackService : MediaLibraryService() {
                             val asked = com.music.comet.data.innertube.Innertube.identity
                             cachedPlaylistCards() ?: if (asked != com.music.comet.data.innertube.Innertube.identity && com.music.comet.data.innertube.Innertube.identity != null) cachedPlaylistCards() else null
                         }
-                        if (playlists == null && com.music.comet.data.innertube.Innertube.identity == null) {
+                        val remoteCards = playlists?.filterNot { it.isLikedMusic() }.orEmpty()
+                        val merged = (localCards + remoteCards).distinctBy { it.browseId ?: it.title }
+                        if (merged.isNotEmpty()) {
+                            // Liked Music is the Liked songs tab already, under that name.
+                            merged.map(::shelfToGridPlaylistItem)
+                        } else if (playlists == null && com.music.comet.data.innertube.Innertube.identity == null) {
                             listOf(createLoginPromptItem()).also { promptSignIn() }
                         } else if (playlists == null) {
                             listOf(loadFailedItem(parentId))
-                        } else if (playlists.any { !it.isLikedMusic() }) {
-                            // Liked Music is the Liked songs tab already, under that name.
-                            playlists.filterNot { it.isLikedMusic() }.map(::shelfToGridPlaylistItem)
                         } else {
                             // Loaded, and there are none: no "check your connection" here.
                             listOf(createInfoItem("msg:empty_playlists", getString(R.string.auto_empty_playlists_title)))
@@ -10689,6 +10696,17 @@ class PlaybackService : MediaLibraryService() {
                         parentId.startsWith("playlist:") || parentId.startsWith("browse:") -> {
                             val id = parentId.substringAfter(':')
                             val browseId = if (parentId.startsWith("playlist:")) "VL$id" else id
+                            val localPlaylist = com.music.comet.data.spotify.LocalPlaylistStore.getPlaylist(browseId)
+                            if (localPlaylist != null) {
+                                localPlaylist.songs.forEach { song -> songCache[song.videoId] = song }
+                                val source = QueueSource(localPlaylist.title, PlaybackSourceType.BROWSE, localPlaylist.browseId)
+                                val rows = autoBrowseItems(localPlaylist.songs, source, continuation = null, cookie = null, withShuffle = true)
+                                if (rows.isEmpty()) {
+                                    listOf(createInfoItem("msg:empty|$parentId", getString(R.string.spotify_empty_tracks)))
+                                } else {
+                                    rows
+                                }
+                            } else {
                             val cookie = com.music.comet.data.innertube.Innertube.identity
                             val (songPage, artistName) = browsePage(id, browseId)
                             val rows = songPage?.let {
@@ -10716,6 +10734,7 @@ class PlaybackService : MediaLibraryService() {
                                     ),
                                 )
                                 else -> rows
+                            }
                             }
                         }
                         else -> {
@@ -10794,6 +10813,7 @@ class PlaybackService : MediaLibraryService() {
                             val browseId = mediaId.substringAfter(':')
                             searchRanked.values.asSequence().flatten().mapNotNull { (it as? SearchResult.Browse)?.item }.firstOrNull { it.browseId == browseId }
                                 ?.let(::browseItemToGridItem)
+                                ?: localPlaylistCards().map(::shelfToGridPlaylistItem).firstOrNull { it.mediaId == mediaId }
                                 ?: snapshotPlaylistCards().map(::shelfToGridPlaylistItem).firstOrNull { it.mediaId == mediaId }
                                 ?: createGridPlaylistItem(
                                 mediaId = mediaId,
@@ -11162,12 +11182,17 @@ class PlaybackService : MediaLibraryService() {
                     }
                     id.startsWith("browse:") -> {
                         val browseId = id.removePrefix("browse:")
-                        val songs = try {
-                            withTimeoutOrNull(3000L) {
-                                YtMusicRepository.browseSongs(browseId).getOrNull()?.songs
-                            } ?: emptyList()
-                        } catch (_: Exception) {
-                            emptyList()
+                        val localPlaylist = com.music.comet.data.spotify.LocalPlaylistStore.getPlaylist(browseId)
+                        val songs = if (localPlaylist != null) {
+                            localPlaylist.songs
+                        } else {
+                            try {
+                                withTimeoutOrNull(3000L) {
+                                    YtMusicRepository.browseSongs(browseId).getOrNull()?.songs
+                                } ?: emptyList()
+                            } catch (_: Exception) {
+                                emptyList()
+                            }
                         }
                         songs.forEach { songCache[it.videoId] = it }
                         resolved.addAll(songs.map { it.toMediaItem() })
@@ -11195,7 +11220,10 @@ class PlaybackService : MediaLibraryService() {
                         resolved.addAll(downloaded.map { it.toMediaItem() })
                     }
                     id == MEDIA_PLAYLISTS_ID -> {
-                        val songs = try {
+                        val localFirst = com.music.comet.data.spotify.LocalPlaylistStore.playlists.value
+                            .firstOrNull { it.songs.isNotEmpty() }
+                            ?.songs
+                        val songs = localFirst ?: try {
                             withTimeoutOrNull(2500L) {
                                 val playlists = YtMusicRepository.userPlaylists().getOrNull() ?: emptyList()
                                 val first = playlists.firstOrNull()
@@ -11320,6 +11348,21 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun ShelfItem.isLikedMusic(): Boolean = browseId == "VLLM" || browseId == "LM"
+
+    private fun localPlaylistCards(): List<ShelfItem> =
+        com.music.comet.data.spotify.LocalPlaylistStore.playlists.value.map { playlist ->
+            ShelfItem(
+                title = playlist.title,
+                subtitle = resources.getQuantityString(
+                    R.plurals.song_count_plural,
+                    playlist.songs.size,
+                    playlist.songs.size,
+                ),
+                thumbnailUrl = playlist.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+                videoId = null,
+                browseId = playlist.browseId,
+            )
+        }
 
     private fun shelfToGridPlaylistItem(playlist: ShelfItem): MediaItem {
         val browseId = playlist.browseId ?: "VL${playlist.videoId}"
