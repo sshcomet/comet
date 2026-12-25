@@ -3870,6 +3870,7 @@ private fun CometApp(
                     }
                 }
 
+                IsolatedBox {
                 // The top-bar footprint is transparent on every page so the
                 // shared app-level gradient is continuous; its controls float
                 // as separate circles in both the glass and blur materials.
@@ -4309,6 +4310,7 @@ private fun CometApp(
                         onActiveTabTap = onActiveTabTap,
                     )
                 }
+                }
             }
 
         }
@@ -4720,6 +4722,7 @@ private fun CometApp(
             )
         }
         // ---- Now Playing ----
+        Isolated {
         if (playerRaised) {
             // What rememberModalBottomSheetState builds, but able to start open,
             // and with every hide routed through [playerSheetMotion] — a drag
@@ -4903,8 +4906,10 @@ private fun CometApp(
                 }
             }
         }
+        }
 
         // ---- Replay stories ----
+        Isolated {
         // Mounted out here rather than inside the pane above, because a story
         // covers the window: on a tablet the page is only the left half of the
         // row, and a story laid out inside it would run alongside the player
@@ -4954,6 +4959,7 @@ private fun CometApp(
             open = yearStoryOpen,
             onClose = { yearStoryOpen = false },
         )
+        }
 
         // ---- Track menu ----
         // In a recompose scope of its own: whether a menu is up is read in
@@ -5030,6 +5036,7 @@ private fun CometApp(
         }
 
         // ---- Add to playlist / new playlist ----
+        Isolated {
         // One sheet for both, because they are one decision: the list of
         // playlists with a way to make another. `creatingPlaylist` opens it
         // straight onto the form, which is what the Library tile means.
@@ -5254,6 +5261,7 @@ private fun CometApp(
                 },
                 onDismiss = { showSpotifyImportDialog = false },
             )
+        }
         }
 
         // ---- Album / playlist actions ----
@@ -5556,6 +5564,7 @@ private fun CometApp(
         }
 
         // ---- Welcome (once; under the sign-in WebView it can open) ----
+        Isolated {
         // There from the first frame, so no way in; on the way out it drops
         // like a dismissed sheet onto the app it was standing in front of.
         AnimatedVisibility(
@@ -5861,7 +5870,9 @@ private fun CometApp(
                 onDismiss = { if (!lastfmLoading) showLastfmLogin = false },
             )
         }
+        }
 
+        Isolated {
         if (showWebDavEditor) {
             BackHandler { showWebDavEditor = false }
             ServerEditorHost(
@@ -6193,6 +6204,7 @@ private fun CometApp(
                 inOwnWindow = playerRaised || songActions != null || browseActions != null,
             )
         }
+        }
 
     }
 }
@@ -6488,6 +6500,11 @@ private const val PLAYER_SCRIM_ALPHA = 0.32f
  */
 @Composable
 private fun Isolated(content: @Composable () -> Unit) = content()
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.IsolatedBox(
+    content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
+) = content()
 
 /** Longer than the ⋯ menu's exit, so its panel keeps its frost on the way out. */
 private const val SNAPSHOT_RELEASE_DELAY_MS = 400L
