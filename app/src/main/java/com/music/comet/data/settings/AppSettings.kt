@@ -526,6 +526,10 @@ object AppSettings {
     val keepScreenOn = MutableStateFlow(false)
     /** Automatically check, download, and prompt install when a newer CI/release build is published. */
     val autoUpdateEnabled = MutableStateFlow(true)
+    /** Release channel used by the updater: STABLE or ALL (includes beta/alpha prereleases). */
+    val updateChannel = MutableStateFlow(UpdateChannel.ALL)
+    /** Version key the user chose to skip so launch popups don't re-prompt it. */
+    val skippedUpdateVersion = MutableStateFlow("")
 
     /** Freezes the main player's mesh gradient instead of letting it drift/crossfade. */
     val reduceAnimation = MutableStateFlow(false)
@@ -1282,6 +1286,10 @@ object AppSettings {
         showListenTogetherButton.value = prefs.getBoolean(KEY_LISTEN_TOGETHER_BUTTON, false)
         keepScreenOn.value = prefs.getBoolean(KEY_KEEP_SCREEN_ON, false)
         autoUpdateEnabled.value = prefs.getBoolean(KEY_AUTO_UPDATE_ENABLED, true)
+        updateChannel.value = prefs.getString(KEY_UPDATE_CHANNEL, null)
+            ?.let { raw -> UpdateChannel.entries.firstOrNull { it.name == raw } }
+            ?: UpdateChannel.ALL
+        skippedUpdateVersion.value = prefs.getString(KEY_SKIPPED_UPDATE_VERSION, "").orEmpty()
         reduceAnimation.value = prefs.getBoolean(KEY_REDUCE_ANIMATION, false)
         onboardingComplete.value = prefs.getBoolean(KEY_ONBOARDING_COMPLETE, false)
         highPerformanceMode.value = prefs.getBoolean(KEY_HIGH_PERFORMANCE_MODE, false)
@@ -1766,6 +1774,16 @@ object AppSettings {
     fun setAutoUpdateEnabled(value: Boolean) {
         autoUpdateEnabled.value = value
         prefs.edit().putBoolean(KEY_AUTO_UPDATE_ENABLED, value).apply()
+    }
+
+    fun setUpdateChannel(value: UpdateChannel) {
+        updateChannel.value = value
+        prefs.edit().putString(KEY_UPDATE_CHANNEL, value.name).apply()
+    }
+
+    fun setSkippedUpdateVersion(value: String) {
+        skippedUpdateVersion.value = value
+        prefs.edit().putString(KEY_SKIPPED_UPDATE_VERSION, value).apply()
     }
 
     fun setThemeMode(value: ThemeMode) {
@@ -2777,6 +2795,8 @@ object AppSettings {
     private const val KEY_LISTEN_TOGETHER_BUTTON = "show_listen_together_button"
     private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
     private const val KEY_AUTO_UPDATE_ENABLED = "auto_update_enabled"
+    private const val KEY_UPDATE_CHANNEL = "update_channel"
+    private const val KEY_SKIPPED_UPDATE_VERSION = "skipped_update_version"
     private const val KEY_CACHE_LIMIT = "audio_cache_limit_bytes"
     private const val KEY_REDUCE_ANIMATION = "reduce_animation"
     private const val KEY_ONBOARDING_COMPLETE = "onboarding_complete"

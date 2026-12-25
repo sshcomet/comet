@@ -155,11 +155,14 @@ android {
 
   defaultConfig {
     val ciBuildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
+    val ciTagVersion = System.getenv("GITHUB_REF_NAME")
+      ?.takeIf { Regex("^v\\d+.*").matches(it) }
+      ?.removePrefix("v")
     applicationId = "com.music.comet"
     minSdk = 26
     targetSdk = 36
     versionCode = 43 + ciBuildNumber
-    versionName = "1.1.0"
+    versionName = ciTagVersion ?: "1.1.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

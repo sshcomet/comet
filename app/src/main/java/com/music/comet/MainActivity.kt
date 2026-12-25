@@ -318,6 +318,7 @@ import com.music.comet.ui.components.TranslationLanguageDialog
 import com.music.comet.ui.components.LyricsSourcesDialog
 import com.music.comet.ui.components.ServerEditorHost
 import com.music.comet.ui.components.UpdateAvailableDialog
+import com.music.comet.ui.components.UpdateManagerSheet
 import com.music.comet.ui.components.WebDavConflictAlert
 import com.music.comet.ui.components.FieldConfig
 import com.music.comet.ui.icons.CometIcons
@@ -921,6 +922,7 @@ private fun CometApp(
     // doesn't bring it back — only a fresh launch does.
     var updateDialogShown by rememberSaveable { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var showUpdateManager by remember { mutableStateOf(false) }
     val updateAvailable by viewModel.updateAvailable.collectAsStateWithLifecycle()
 
     /**
@@ -2784,6 +2786,7 @@ private fun CometApp(
         BackHandler(enabled = replayDrawable && replayStory != null && !showReplayShare) { replayStory = null }
         BackHandler(enabled = replayDrawable && showReplayShare) { showReplayShare = false }
         BackHandler(enabled = showUpdateDialog) { showUpdateDialog = false }
+        BackHandler(enabled = showUpdateManager) { showUpdateManager = false }
         BackHandler(enabled = showListenBrainzLogin) { showListenBrainzLogin = false }
         BackHandler(enabled = showLastfmLogin) { showLastfmLogin = false }
         BackHandler(enabled = discordDialog != null) { discordDialog = null }
@@ -3148,6 +3151,7 @@ private fun CometApp(
                                 onOpenProxy = { navigator.push(AppRoute.Proxy) },
                                 onOpenKaraoke = { navigator.push(AppRoute.Karaoke) },
                                 onOpenResonance = { navigator.push(AppRoute.Resonance) },
+                                onOpenUpdateManager = { showUpdateManager = true },
                                 onSpotifyCanvasAuth = { showSpotifyCanvasAuth = true },
                                 onAppLanguage = { showAppLanguage = true },
                                 onEditSignatureApi = { editingSignatureApi = true },
@@ -5706,8 +5710,22 @@ private fun CometApp(
                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
                         showUpdateDialog = false
                     },
+                    onSkipVersion = {
+                        AppUpdateChecker.skipVersion(update.versionKey)
+                        showUpdateDialog = false
+                    },
+                    onOpenManager = {
+                        showUpdateDialog = false
+                        showUpdateManager = true
+                    },
                 )
             }
+        }
+
+        if (showUpdateManager) {
+            UpdateManagerSheet(
+                onDismiss = { showUpdateManager = false },
+            )
         }
 
         if (showLyricsSources) {

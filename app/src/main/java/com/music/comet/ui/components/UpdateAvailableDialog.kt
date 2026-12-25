@@ -90,6 +90,8 @@ fun UpdateAvailableDialog(
     onInstall: () -> Unit,
     onOpenReleasePage: () -> Unit,
     modifier: Modifier = Modifier,
+    onSkipVersion: (() -> Unit)? = null,
+    onOpenManager: (() -> Unit)? = null,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val state by AppUpdateChecker.download.collectAsStateWithLifecycle()
@@ -256,6 +258,14 @@ fun UpdateAvailableDialog(
                 }
                 else -> {
                     AlertAction(label = stringResource(R.string.download_now), emphasised = true, onClick = onDownload)
+                    if (onOpenManager != null) {
+                        AlertRule()
+                        AlertAction(label = "Versions & rollback", emphasised = false, onClick = onOpenManager)
+                    }
+                    if (onSkipVersion != null) {
+                        AlertRule()
+                        AlertAction(label = "Skip this version", emphasised = false, onClick = onSkipVersion)
+                    }
                     AlertRule()
                     AlertAction(label = stringResource(R.string.remind_me_later), emphasised = false, onClick = onDismiss)
                 }

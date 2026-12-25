@@ -1,5 +1,10 @@
 package com.music.comet.data.settings
 
+enum class UpdateChannel(val label: String) {
+    STABLE("Stable"),
+    ALL("Stable + Alpha"),
+}
+
 /**
  * Stable persisted ordering for a Library "Show all" grid — playlists or
  * albums. A card there only ever carries a title, so unlike `LocalMusicSort`

@@ -222,6 +222,7 @@ fun SettingsScreen(
     onOpenProxy: () -> Unit = {},
     onOpenKaraoke: () -> Unit = {},
     onOpenResonance: () -> Unit = {},
+    onOpenUpdateManager: () -> Unit = {},
     onSpotifyCanvasAuth: () -> Unit,
     onAppLanguage: () -> Unit,
     onEditSignatureApi: () -> Unit,
@@ -454,6 +455,7 @@ fun SettingsScreen(
     val updateChecking by AppUpdateChecker.checking.collectAsStateWithLifecycle()
     val updateInfo by AppUpdateChecker.available.collectAsStateWithLifecycle()
     val updateDownload by AppUpdateChecker.download.collectAsStateWithLifecycle()
+    val rollbackRecommended by AppUpdateChecker.rollbackRecommended.collectAsStateWithLifecycle()
     val scrobbleScope = rememberCoroutineScope()
 
     val version = remember(context) {
@@ -606,36 +608,32 @@ fun SettingsScreen(
                         onClick = { AppSettings.setAutoUpdateEnabled(!autoUpdateEnabled) },
                     )
                 }
-                row("Check for updates", "update", "check", "install", "version", "build") {
+                row("Check for updates", "update", "check", "install", "version", "build", "rollback", "history", "channel") {
                     val buildTag = if (BuildConfig.CI_BUILD_NUMBER > 0) " (build ${BuildConfig.CI_BUILD_NUMBER})" else ""
-                    val updateSubtitle = when (val dl = updateDownload) {
-                        is AppUpdateChecker.DownloadState.Downloading -> "Downloading update… ${(dl.fraction * 100).roundToInt()}%"
-                        is AppUpdateChecker.DownloadState.Ready -> "Ready to install · tap to install"
-                        is AppUpdateChecker.DownloadState.Failed -> "Update failed: ${dl.message}"
-                        AppUpdateChecker.DownloadState.Idle -> when {
-                            updateChecking -> "Checking for updates…"
-                            updateInfo != null -> {
-                                val info = updateInfo
-                                val nextBuild = if (info != null && info.buildNumber > 0) " (build ${info.buildNumber})" else ""
-                                "Update available: ${info?.version.orEmpty()}$nextBuild · tap to download"
-                            }
-                            else -> "Current: ${BuildConfig.VERSION_NAME}$buildTag"
+                    val updateSubtitle = when {
+                        rollbackRecommended -> "Startup crashes detected · tap to roll back"
+                        updateDownload is AppUpdateChecker.DownloadState.Downloading -> {
+                            val dl = updateDownload as AppUpdateChecker.DownloadState.Downloading
+                            "Downloading update… ${(dl.fraction * 100).roundToInt()}%"
                         }
+                        updateDownload is AppUpdateChecker.DownloadState.Ready -> "Ready to install · tap to open"
+                        updateDownload is AppUpdateChecker.DownloadState.Failed -> {
+                            val dl = updateDownload as AppUpdateChecker.DownloadState.Failed
+                            "Update failed: ${dl.message}"
+                        }
+                        updateChecking -> "Checking for updates…"
+                        updateInfo != null -> {
+                            val info = updateInfo
+                            val nextBuild = if (info != null && info.buildNumber > 0) " (build ${info.buildNumber})" else ""
+                            "Update available: ${info?.version.orEmpty()}$nextBuild · tap to manage"
+                        }
+                        else -> "Current: ${BuildConfig.VERSION_NAME}$buildTag · version history & rollback"
                     }
                     SettingsRow(
                         icon = Icons.Rounded.SystemUpdate,
-                        title = "Check for updates",
+                        title = "Updates & rollback",
                         subtitle = updateSubtitle,
-                        onClick = {
-                            val ready = updateDownload as? AppUpdateChecker.DownloadState.Ready
-                            if (ready != null) {
-                                AppUpdateChecker.installApk(context, ready.file)
-                            } else if (updateInfo?.apkUrl != null && updateDownload !is AppUpdateChecker.DownloadState.Downloading) {
-                                AppUpdateChecker.startDownload(context, autoInstall = true)
-                            } else if (!updateChecking) {
-                                scrobbleScope.launch { AppUpdateChecker.check(context, manual = true) }
-                            }
-                        },
+                        onClick = onOpenUpdateManager,
                     )
                 }
             }
