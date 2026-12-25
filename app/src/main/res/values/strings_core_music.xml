@@ -13,5 +13,4 @@
     <string name="track_note_hint">Personal note</string>
     <string name="track_mood_hint">Mood</string>
     <string name="track_language_hint">Language</string>
-    <string name="save">Save</string>
 </resources>
