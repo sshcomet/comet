@@ -3471,7 +3471,7 @@ private fun CometApp(
                                     selectedTab = TAB_SEARCH
                                 },
                                 onMoodsShowAll = { navigator.push(AppRoute.Moods) },
-                                yourPlaylists = yourHomePlaylists.take(8),
+                                yourPlaylists = yourHomePlaylists,
                                 // Nothing on Home is seen while the greeting covers it.
                                 artworkMotion = artworkMotion,
                                 replayYear = replayYearBadge,
