@@ -176,8 +176,10 @@ fun finishPlaylistPickerAdd(
             totalAdded,
             totalAdded,
         )
-        totalAdded >= 1 -> context.getString(R.string.song_added_to_playlist)
+        totalAdded >= 1 && totalFailed == 0 -> context.getString(R.string.song_added_to_playlist)
+        totalAdded >= 1 && totalFailed > 0 -> "Added ($totalFailed failed)"
         totalAlready > 0 && totalFailed == 0 -> context.getString(R.string.song_already_in_playlist)
+        totalAlready > 0 && totalFailed > 0 -> "Already in playlist ($totalFailed failed)"
         else -> context.getString(R.string.failed)
     }
 

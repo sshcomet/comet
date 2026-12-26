@@ -1036,7 +1036,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         song: Song,
         onResult: (added: Int, alreadyThere: Int, failed: Int) -> Unit = { _, _, _ -> },
     ) {
-        if (!requireSignIn() || playlists.isEmpty()) return
+        if (playlists.isEmpty()) return onResult(0, 0, 0)
+        if (!requireSignIn()) return onResult(0, 0, playlists.size)
         viewModelScope.launch {
             val outcomes = playlists.map { addOne(it, song) }
             onResult(
@@ -1111,9 +1112,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * track's menu — one request, so it can't half-succeed into an empty
      * playlist the user has to add to again.
      */
-    fun createPlaylist(title: String, privacy: PlaylistPrivacy, song: Song? = null) {
-        if (!requireSignIn()) return
+    fun createPlaylist(
+        title: String,
+        privacy: PlaylistPrivacy,
+        song: Song? = null,
+        onResult: ((created: Boolean, savedLocally: Boolean) -> Unit)? = null,
+    ) {
         val name = title.trim().ifBlank { text(R.string.new_playlist) }
+        if (!requireSignIn()) {
+            com.music.comet.data.spotify.LocalPlaylistStore.savePlaylist(name, listOfNotNull(song))
+            onResult?.invoke(true, true)
+            return
+        }
         viewModelScope.launch {
             YtMusicRepository.createPlaylist(
                 title = name,
@@ -1127,8 +1137,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         subtitle = if (song != null) "1 song" else "",
                         thumbnailUrl = song?.thumbnailUrl,
                     )
+                    onResult?.invoke(true, false)
                 },
-                onFailure = {},
+                onFailure = {
+                    com.music.comet.data.spotify.LocalPlaylistStore.savePlaylist(name, listOfNotNull(song))
+                    onResult?.invoke(true, true)
+                },
             )
         }
     }
@@ -1536,6 +1550,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun resolvePlaylistOwnership(browseId: String?) {
         if (!_signedIn.value || browseId == null) return
         if (browseId in _playlistOwned.value || browseId in ownershipInFlight) return
+        if (_playlists.value.isEmpty()) {
+            loadPlaylists()
+            return
+        }
         if (_playlists.value.none { it.browseId == browseId }) return
         ownershipInFlight += browseId
         viewModelScope.launch {

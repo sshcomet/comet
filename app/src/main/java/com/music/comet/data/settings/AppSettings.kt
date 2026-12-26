@@ -2618,6 +2618,14 @@ object AppSettings {
         return browseId in updated
     }
 
+    fun unpinPlaylist(browseId: String) {
+        val current = pinnedPlaylists.value
+        if (browseId !in current) return
+        val updated = current - browseId
+        pinnedPlaylists.value = updated
+        prefs.edit().putString(KEY_PINNED_PLAYLISTS, updated.joinToString(",")).apply()
+    }
+
     private fun readDetailSongSorts(): Map<String, SongSort> =
         prefs.getString(KEY_DETAIL_SONG_SORTS, null)
             ?.split(",")

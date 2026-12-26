@@ -159,6 +159,7 @@ import com.music.comet.data.model.SearchResult
 import com.music.comet.data.model.ShelfItem
 import com.music.comet.data.model.Song
 import com.music.comet.data.model.isUnresolvedSpotify
+import com.music.comet.data.model.usesDeviceLikes
 import com.music.comet.data.model.UiState
 import com.music.comet.data.model.withoutVideos
 import com.music.comet.data.model.UserPlaylist
@@ -1020,14 +1021,15 @@ private fun CometApp(
     val offlinePlaylists by OfflinePlaylists.playlists.collectAsStateWithLifecycle()
     val offlinePlaylistGroups = remember(offlinePlaylists) { offlinePlaylists.map { it.toGroup() } }
     val likeStatusOf: (Song) -> LikeStatus = { song ->
-        val uri = song.localUri
-        when {
-            uri != null -> if (uri in offlineLiked) LikeStatus.LIKE else LikeStatus.INDIFFERENT
-            else -> likeStatuses[song.videoId] ?: LikeStatus.INDIFFERENT
+        if (song.usesDeviceLikes(signedIn)) {
+            val uri = song.localUri
+            if (uri != null && uri in offlineLiked) LikeStatus.LIKE else LikeStatus.INDIFFERENT
+        } else {
+            likeStatuses[song.videoId] ?: LikeStatus.INDIFFERENT
         }
     }
     val toggleLikeOf: (Song) -> Unit = { song ->
-        if (song.localUri != null) OfflinePlaylists.toggleLike(song) else viewModel.toggleLike(song.videoId)
+        if (song.usesDeviceLikes(signedIn)) OfflinePlaylists.toggleLike(song) else viewModel.toggleLike(song.videoId)
     }
     // Which tracks are being held on YouTube's own upload, so the player's menu
     // offers the way back out of a revert rather than the revert again.
@@ -1078,17 +1080,17 @@ private fun CometApp(
             ?.firstOrNull { it.title == YtMusicRepository.PLAYLISTS_SHELF }
             ?.items
             .orEmpty()
-        val orderedLibrary = if (pinnedHomeIds.isEmpty()) {
-            libraryPlaylists
+        val combined = (localPlaylistItems + libraryPlaylists)
+            .distinctBy { it.browseId ?: it.title }
+        val ordered = if (pinnedHomeIds.isEmpty()) {
+            combined
         } else {
-            val byId = libraryPlaylists.filter { it.browseId != null }.associateBy { it.browseId }
+            val byId = combined.filter { it.browseId != null }.associateBy { it.browseId }
             val pinned = pinnedHomeIds.mapNotNull { byId[it] }
             val pinnedSet = pinned.toSet()
-            pinned + libraryPlaylists.filter { it !in pinnedSet }
+            pinned + combined.filter { it !in pinnedSet }
         }
-        (localPlaylistItems + orderedLibrary)
-            .distinctBy { it.browseId ?: it.title }
-            .take(8)
+        ordered.take(8)
     }
     // What a browse id is recorded under in Downloads.collections, when it names
     // a release downloaded whole — see BrowseTarget.downloadId. A downloaded
@@ -3577,8 +3579,12 @@ private fun CometApp(
                                         artworkUrl = song.thumbnailUrl,
                                         entityType = EntityType.TRACK,
                                     ))
-                                    if (signedIn) viewModel.loadPlaylists()
-                                    playlistTarget = song
+                                    if (song.usesDeviceLikes()) {
+                                        offlinePlaylistTarget = song
+                                    } else {
+                                        if (signedIn) viewModel.loadPlaylists()
+                                        playlistTarget = song
+                                    }
                                 },
                                 onBrowseClick = { item ->
                                     viewModel.recordEntity(SearchHistoryEntity(
@@ -4576,7 +4582,7 @@ private fun CometApp(
                 },
                 onAddToPlaylist = {
                     songActions = null
-                    if (song.localUri != null && (song.videoId.startsWith("content://") || song.videoId.startsWith("file://"))) {
+                    if (song.usesDeviceLikes()) {
                         offlinePlaylistTarget = song
                     } else {
                         if (signedIn) viewModel.loadPlaylists()
@@ -5172,14 +5178,25 @@ private fun CometApp(
                     }
                 },
                 onCreate = { title, privacy ->
+                    val name = title.trim().ifBlank { context.getString(R.string.new_playlist) }
                     if (signedIn) {
-                        viewModel.createPlaylist(title, privacy, target)
-                    } else {
-                        val name = title.trim().ifBlank { context.getString(R.string.new_playlist) }
-                        com.music.comet.data.spotify.LocalPlaylistStore.savePlaylist(name, listOfNotNull(target))
-                        if (target != null) {
-                            showQueueNotice(context.getString(R.string.song_added_to_playlist))
+                        viewModel.createPlaylist(name, privacy, target) { created, savedLocally ->
+                            showQueueNotice(
+                                when {
+                                    savedLocally && target != null -> "Saved locally · added to $name"
+                                    savedLocally -> "Saved locally: $name"
+                                    created && target != null -> context.getString(R.string.song_added_to_playlist)
+                                    created -> "Created $name"
+                                    else -> context.getString(R.string.failed)
+                                },
+                            )
                         }
+                    } else {
+                        com.music.comet.data.spotify.LocalPlaylistStore.savePlaylist(name, listOfNotNull(target))
+                        showQueueNotice(
+                            if (target != null) context.getString(R.string.song_added_to_playlist)
+                            else "Created $name",
+                        )
                     }
                 },
             )
@@ -5222,12 +5239,18 @@ private fun CometApp(
                     }
                 },
                 onCreate = { title, privacy ->
+                    val name = title.trim().ifBlank { context.getString(R.string.new_playlist) }
                     viewModel.createPlaylistWithVideoIds(
-                        title = title,
+                        title = name,
                         privacy = privacy,
                         videoIds = target.songs.map { it.videoId },
                         songs = target.songs,
-                    )
+                    ) { _, pTitle, savedLocally ->
+                        showQueueNotice(
+                            if (savedLocally && signedIn) "Saved locally: $pTitle"
+                            else "Created $pTitle",
+                        )
+                    }
                 },
             )
         }
@@ -5280,8 +5303,12 @@ private fun CometApp(
                     }
                 },
                 onCreate = { title, _ ->
-                    OfflinePlaylists.create(title, listOfNotNull(target))
-                    if (target != null) showQueueNotice(context.getString(R.string.song_added_to_playlist))
+                    val name = title.trim().ifBlank { context.getString(R.string.new_playlist) }
+                    OfflinePlaylists.create(name, listOfNotNull(target))
+                    showQueueNotice(
+                        if (target != null) context.getString(R.string.song_added_to_playlist)
+                        else "Created $name",
+                    )
                 },
             )
         }
@@ -5340,7 +5367,7 @@ private fun CometApp(
             // Rename and Delete are absent until the answer says they apply, so
             // the sheet's worst moment is a beat without them on the user's own
             // playlist, rather than offering to delete a stranger's.
-            LaunchedEffect(target.browseId) {
+            LaunchedEffect(target.browseId, playlists.size) {
                 viewModel.resolvePlaylistOwnership(target.browseId)
             }
             // Spelt out here rather than left to MainViewModel.editablePlaylist,
@@ -5352,7 +5379,9 @@ private fun CometApp(
             val playlist = target.browseId
                 ?.takeIf { signedIn && ownedPlaylists[it] == true }
                 ?.let { id -> playlists.firstOrNull { it.browseId == id } }
-            val remote = target.browseId?.startsWith("local:") == false
+            val remote = target.browseId?.let {
+                !it.startsWith("local:") && !it.startsWith(SPOTIFY_PAGE_PREFIX)
+            } == true
             // Spotify playlists saved on this device ("local:playlist:sp_local_…")
             // carry real YouTube video ids, so they download like a remote
             // playlist — but they have no YouTube Music page, so Share stays
@@ -5365,7 +5394,9 @@ private fun CometApp(
             // page to be pinned to that would still mean anything off-device.
             val pinnableId = target.browseId?.takeIf {
                 target.type == BrowseType.PLAYLIST &&
-                    !it.startsWith(OfflinePlaylists.PREFIX) && !it.startsWith(LocalGroups.PREFIX)
+                    !it.startsWith(OfflinePlaylists.PREFIX) &&
+                    !it.startsWith(LocalGroups.PREFIX) &&
+                    !it.startsWith(SPOTIFY_PAGE_PREFIX)
             }
             // One of the offline player's own playlists, which are the user's
             // to rename and delete — all but Liked, which is the app's.
@@ -5405,7 +5436,13 @@ private fun CometApp(
                         browseActions = null
                         if (signedIn) viewModel.loadPlaylists()
                         withBrowseSongs(target) { songs ->
-                            if (songs.isNotEmpty()) albumPlaylistTarget = target.copy(songs = songs)
+                            if (songs.isNotEmpty()) {
+                                if (songs.all { it.usesDeviceLikes() }) {
+                                    queuePlaylistSongs = songs
+                                } else {
+                                    albumPlaylistTarget = target.copy(songs = songs)
+                                }
+                            }
                         }
                     }
                 } else {
@@ -5536,11 +5573,13 @@ private fun CometApp(
                 onDelete = playlist?.let { p ->
                     {
                         browseActions = null
+                        AppSettings.unpinPlaylist(p.browseId)
                         viewModel.deletePlaylist(p)
                     }
                 } ?: offlineEditable?.let { p ->
                     {
                         browseActions = null
+                        AppSettings.unpinPlaylist(p.browseId)
                         // Its page has nothing left to show; take it away too.
                         if (detail?.browseId == p.browseId) viewModel.closeDetail()
                         OfflinePlaylists.delete(p.browseId)
@@ -5548,6 +5587,7 @@ private fun CometApp(
                 } ?: importEditable?.let { p ->
                     {
                         browseActions = null
+                        AppSettings.unpinPlaylist(p.browseId)
                         if (detail?.browseId == p.browseId) viewModel.closeDetail()
                         com.music.comet.data.spotify.LocalPlaylistStore.deletePlaylist(p.browseId)
                     }

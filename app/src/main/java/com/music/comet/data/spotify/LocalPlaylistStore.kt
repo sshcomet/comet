@@ -53,6 +53,8 @@ object LocalPlaylistStore {
                         artistId = sObj.optString("artistId", "").takeIf { it.isNotBlank() && it != "null" },
                         albumId = sObj.optString("albumId", "").takeIf { it.isNotBlank() && it != "null" },
                         albumName = sObj.optString("albumName", "").takeIf { it.isNotBlank() && it != "null" },
+                        localUri = sObj.optString("localUri", "").takeIf { it.isNotBlank() && it != "null" },
+                        localPath = sObj.optString("localPath", "").takeIf { it.isNotBlank() && it != "null" },
                         isVideo = sObj.optBoolean("isVideo", false),
                     )
                     songs.add(song)
@@ -64,7 +66,7 @@ object LocalPlaylistStore {
     }
 
     fun savePlaylist(title: String, songs: List<Song>): LocalPlaylist {
-        val id = "sp_local_" + System.currentTimeMillis()
+        val id = "sp_local_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(6)}"
         val playlist = LocalPlaylist(id = id, title = title, songs = songs)
         val updated = listOf(playlist) + _playlists.value.filterNot { it.id == id }
         _playlists.value = updated
@@ -85,13 +87,15 @@ object LocalPlaylistStore {
             if (playlist.id != cleanId && playlist.id != id && playlist.browseId != id) {
                 return@map playlist
             }
-            val existingIds = playlist.songs.mapTo(HashSet()) { it.videoId }
+            val existingKeys = playlist.songs.mapTo(HashSet()) { it.videoId.ifBlank { it.localUri.orEmpty() } }
             val toAdd = ArrayList<Song>()
-            newSongs.distinctBy { it.videoId }.forEach { song ->
-                if (song.videoId in existingIds) {
+            newSongs.distinctBy { it.videoId.ifBlank { it.localUri.orEmpty() } }.forEach { song ->
+                val key = song.videoId.ifBlank { song.localUri.orEmpty() }
+                if (key.isEmpty()) return@forEach
+                if (key in existingKeys) {
                     alreadyThere++
                 } else {
-                    existingIds.add(song.videoId)
+                    existingKeys.add(key)
                     toAdd.add(song)
                     added++
                 }
@@ -161,6 +165,8 @@ object LocalPlaylistStore {
                     sObj.put("artistId", song.artistId)
                     sObj.put("albumId", song.albumId)
                     sObj.put("albumName", song.albumName)
+                    sObj.put("localUri", song.localUri)
+                    sObj.put("localPath", song.localPath)
                     sObj.put("isVideo", song.isVideo)
                     songsArray.put(sObj)
                 }

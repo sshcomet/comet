@@ -3,6 +3,7 @@ package com.music.comet.ui.components
 import com.music.comet.ui.icons.BrokenHeart
 import com.music.comet.ui.icons.SfIcons
 import com.music.comet.ui.components.trackArtSize
+import com.music.comet.data.model.usesDeviceLikes
 import androidx.compose.ui.layout.ContentScale
 import com.music.comet.R
 
@@ -214,9 +215,10 @@ fun SongActionsMenu(
     val palette = neutralMenuPalette()
     val liked = likeStatus == LikeStatus.LIKE
     val disliked = likeStatus == LikeStatus.DISLIKE
-    // A local file or a finished download has no YouTube identity behind it to
-    // rate, save, queue into a playlist, fetch again, or share a link for.
-    val isOffline = song.localUri != null
+    // Local device files and signed-out downloads use the device store;
+    // signed-in YouTube downloads keep YouTube Music actions (dislike, share, radio).
+    val isOffline = song.usesDeviceLikes(signedIn)
+    val hasLocalFile = song.localUri != null
 
     val rows: @Composable ColumnScope.() -> Unit = {
         // Groups are drawn as they turn out to have something in them, and the
@@ -356,7 +358,7 @@ fun SongActionsMenu(
                 ) { showingRelatedDialog = true }
             }
         }
-        DownloadRow(song, palette, isOffline, onDownload)
+        DownloadRow(song, palette, hasLocalFile, onDownload)
         onRemoveFromCache?.let {
             ActionRow(
                 icon = SfIcons.Trash,
@@ -365,7 +367,7 @@ fun SongActionsMenu(
                 onClick = it,
             )
         }
-        WebDavUploadRow(song, palette, isOffline, onUploadToWebDav)
+        WebDavUploadRow(song, palette, hasLocalFile, onUploadToWebDav)
         onRemoveFromHistory?.let {
             ActionRow(
                 icon = SfIcons.History,

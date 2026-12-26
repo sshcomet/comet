@@ -17,6 +17,7 @@ import com.music.comet.collab.rememberCollabPlaylists
 import com.music.comet.data.OfflinePlaylists
 import com.music.comet.data.model.Song
 import com.music.comet.data.model.UserPlaylist
+import com.music.comet.data.model.usesDeviceLikes
 import com.music.comet.data.spotify.LocalPlaylistStore
 import com.music.comet.ui.MainViewModel
 import kotlinx.coroutines.launch
@@ -194,9 +195,8 @@ fun QueuePlaylistPicker(
     )
 }
 
-/** Match MainActivity's existing single-song dispatcher, not generic locality. */
-private fun usesDevicePlaylist(song: Song): Boolean = song.localUri != null &&
-    (song.videoId.startsWith("content://") || song.videoId.startsWith("file://"))
+/** Match DeviceSong's unified device-playlist classification. */
+private fun usesDevicePlaylist(song: Song): Boolean = song.usesDeviceLikes()
 
 /**
  * Adds [songs] to the device playlists picked, counting songs rather than
