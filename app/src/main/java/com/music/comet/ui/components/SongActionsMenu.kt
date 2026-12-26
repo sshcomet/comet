@@ -171,11 +171,14 @@ fun SongActionsMenu(
     onCopyLog: (() -> Unit)? = null,
     /** Opens the timing control offered only by the main player's menu. */
     onLyricsOffset: (() -> Unit)? = null,
-    /**
-     * Opens the Automix mix popup on the next transition. Null hides the row —
-     * the player passes one only while Automix is on.
-     */
+    /** Opens the Automix mix popup on the next transition. Null hides the row. */
     onAutomixOverview: (() -> Unit)? = null,
+    /** Starts a YouTube Music radio queue seeded from this song. */
+    onStartRadio: (() -> Unit)? = null,
+    /** Plays a track picked from the Related songs dialog. */
+    onPlayRelatedSong: ((Song) -> Unit)? = null,
+    /** Reads the current playback position for A-B loop points (player menu only). */
+    abLoopPositionMs: (() -> Long)? = null,
     /**
      * True while a lookup for this track's album/artist ids is still in
      * flight, so it isn't yet known whether "Open album" and "Open artist"
@@ -189,8 +192,22 @@ fun SongActionsMenu(
 ) {
     var showingSongInfo by remember(song.videoId) { mutableStateOf(false) }
     var pickingSleepTimer by remember { mutableStateOf(false) }
+    var showingTagsDialog by remember(song.videoId) { mutableStateOf(false) }
+    var showingRelatedDialog by remember(song.videoId) { mutableStateOf(false) }
+    val menuContext = LocalContext.current
     // A menu has no pages to swap, so Song Info opens as a dialog.
     if (showingSongInfo) SongInfoDialog(song) { showingSongInfo = false }
+    if (showingTagsDialog) TrackTagsEditorDialog(song, menuContext) { showingTagsDialog = false }
+    if (showingRelatedDialog) {
+        RelatedTracksDialog(
+            seed = song,
+            onPlay = { related ->
+                showingRelatedDialog = false
+                onPlayRelatedSong?.invoke(related)
+            },
+            onDismiss = { showingRelatedDialog = false },
+        )
+    }
     // Neutral rather than the sleeve's colours: the panel floats over the page
     // or the player, and an accent pitched against the artwork's tint is not
     // guaranteed to read against the panel.
@@ -322,6 +339,23 @@ fun SongActionsMenu(
                 onClick = onAddToQueue,
             )
         }
+        if (!isOffline) {
+            onStartRadio?.let {
+                ActionRow(
+                    icon = SfIcons.RadioButtonChecked,
+                    label = "Start radio",
+                    accent = palette.accent,
+                    onClick = it,
+                )
+            }
+            if (onPlayRelatedSong != null) {
+                ActionRow(
+                    icon = SfIcons.MusicNote,
+                    label = "Related songs",
+                    accent = palette.accent,
+                ) { showingRelatedDialog = true }
+            }
+        }
         DownloadRow(song, palette, isOffline, onDownload)
         onRemoveFromCache?.let {
             ActionRow(
@@ -365,13 +399,16 @@ fun SongActionsMenu(
                 description = song.artist.takeIf { it.isNotBlank() },
             ) { onOpenArtist(id) }
         }
+        ActionRow(SfIcons.Label, stringResource(R.string.track_tags_title), accent = palette.accent) {
+            showingTagsDialog = true
+        }
         ActionRow(SfIcons.Info, stringResource(R.string.song_info), accent = palette.accent) {
             showingSongInfo = true
         }
 
         // The player's own: about the track playing right now rather than
         // about the song as a thing in a library.
-        if (showSleepTimer || onLyricsOffset != null || onAutomixOverview != null || onCopyLog != null) {
+        if (showSleepTimer || abLoopPositionMs != null || onLyricsOffset != null || onAutomixOverview != null || onCopyLog != null) {
             if (startsGroup()) IosMenuSeparator()
             if (showSleepTimer) {
                 ActionRow(
@@ -380,6 +417,35 @@ fun SongActionsMenu(
                     value = sleepTimerStatus(),
                     accent = palette.accent,
                 ) { pickingSleepTimer = true }
+            }
+            abLoopPositionMs?.let { readPos ->
+                val loopState by com.music.comet.playback.AbLoopController.state.collectAsStateWithLifecycle()
+                val loopLabel = when {
+                    loopState.isActive -> "A-B Loop (${formatLoopTime(loopState.pointAMs!!)}–${formatLoopTime(loopState.pointBMs!!)})"
+                    loopState.pointAMs != null -> "A-B Loop (Set B from ${formatLoopTime(loopState.pointAMs!!)})"
+                    else -> "A-B Loop (Set A)"
+                }
+                ActionRow(
+                    icon = SfIcons.GraphicEq,
+                    label = loopLabel,
+                    value = if (loopState.isActive) "On" else null,
+                    accent = palette.accent,
+                ) {
+                    val pos = readPos()
+                    when {
+                        loopState.pointAMs == null -> com.music.comet.playback.AbLoopController.setPointA(pos)
+                        loopState.pointBMs == null -> {
+                            if (!com.music.comet.playback.AbLoopController.setPointB(pos)) {
+                                android.widget.Toast.makeText(
+                                    menuContext,
+                                    "Point B must be at least 1s after A",
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                        else -> com.music.comet.playback.AbLoopController.clear()
+                    }
+                }
             }
             // The same popup "Mixing" opens mid-blend, on the transition
             // still to come.
@@ -657,10 +723,17 @@ private fun SleepTimerPicker(palette: ArtworkPalette, onBack: () -> Unit) {
 
         HorizontalDivider(thickness = 0.5.dp, color = palette.divider)
         val fadeOut by AppSettings.sleepTimerFadeOut.collectAsStateWithLifecycle()
+        val shakeExtend by AppSettings.sleepTimerShakeExtend.collectAsStateWithLifecycle()
         IosMenuRow(
             label = stringResource(R.string.sleep_timer_fade_out),
             icon = if (fadeOut) SfIcons.Check else null,
             onClick = { AppSettings.setSleepTimerFadeOut(!fadeOut) },
+            iconTint = palette.accent,
+        )
+        IosMenuRow(
+            label = "Shake to extend (+${SleepTimer.EXTEND_MINUTES}m)",
+            icon = if (shakeExtend) SfIcons.Check else null,
+            onClick = { AppSettings.setSleepTimerShakeExtend(!shakeExtend) },
             iconTint = palette.accent,
         )
 
@@ -830,6 +903,181 @@ private fun SleepOption(
 
 /** What the sleep timer row shows on the right, or null when none is armed. */
 @Composable
+private fun formatLoopTime(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val min = totalSec / 60L
+    val sec = totalSec % 60L
+    return "%d:%02d".format(min, sec)
+}
+
+@Composable
+private fun TrackTagsEditorDialog(
+    song: Song,
+    context: android.content.Context,
+    onDismiss: () -> Unit,
+) {
+    val store = remember(context) { com.music.comet.playlists.TrackTagsStore.get(context) }
+    val existing = remember(song.videoId) { store.get(song.videoId) }
+    var tagsText by remember(song.videoId) { mutableStateOf(existing?.tags?.joinToString(", ").orEmpty()) }
+    var mood by remember(song.videoId) { mutableStateOf(existing?.mood.orEmpty()) }
+    var language by remember(song.videoId) { mutableStateOf(existing?.language.orEmpty()) }
+    var note by remember(song.videoId) { mutableStateOf(existing?.note.orEmpty()) }
+
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+        title = {
+            Text(
+                text = stringResource(R.string.track_tags_title),
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.OutlinedTextField(
+                    value = tagsText,
+                    onValueChange = { tagsText = it },
+                    label = { Text(stringResource(R.string.track_tags_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = mood,
+                    onValueChange = { mood = it },
+                    label = { Text(stringResource(R.string.track_mood_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = language,
+                    onValueChange = { language = it },
+                    label = { Text(stringResource(R.string.track_language_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text(stringResource(R.string.track_note_hint)) },
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(
+                onClick = {
+                    val parsedTags = tagsText.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                    store.upsert(
+                        com.music.comet.playlists.TrackMetadataNote(
+                            videoId = song.videoId,
+                            mood = mood,
+                            language = language,
+                            tags = parsedTags,
+                            note = note,
+                        ),
+                    )
+                    onDismiss()
+                },
+            ) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun RelatedTracksDialog(
+    seed: Song,
+    onPlay: (Song) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val state by produceState<com.music.comet.data.model.UiState<List<Song>>>(
+        com.music.comet.data.model.UiState.Loading,
+        seed.videoId,
+    ) {
+        value = com.music.comet.data.YtMusicRepository.radio(seed.videoId).fold(
+            onSuccess = { list ->
+                com.music.comet.data.model.UiState.Success(
+                    list.filterNot { it.videoId == seed.videoId }.take(20),
+                )
+            },
+            onFailure = { com.music.comet.data.model.UiState.Error(it.message ?: "Couldn't load related songs") },
+        )
+    }
+
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+        title = {
+            Text(
+                text = "Related to ${seed.title}",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        },
+        text = {
+            when (val s = state) {
+                is com.music.comet.data.model.UiState.Loading -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
+                        horizontalArrangement = Arrangement.Center,
+                    ) { CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp) }
+                }
+                is com.music.comet.data.model.UiState.Error -> Text(s.message)
+                is com.music.comet.data.model.UiState.Success -> {
+                    if (s.data.isEmpty()) {
+                        Text(stringResource(R.string.no_results))
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            s.data.forEach { track ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { onPlay(track) }
+                                        .padding(vertical = 10.dp, horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = track.title,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = track.artist,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.close))
+            }
+        },
+    )
+}
+
 private fun sleepTimerStatus(): String? {
     val afterTrack by SleepTimer.afterTrack.collectAsStateWithLifecycle()
     return sleepTimerCountdown() ?: stringResource(R.string.after_this_song).takeIf { afterTrack }

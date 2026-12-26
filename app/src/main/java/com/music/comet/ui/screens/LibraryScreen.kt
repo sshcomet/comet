@@ -164,6 +164,7 @@ fun LibraryScreen(
     onNewPlaylist: () -> Unit,
     onImportSpotifyPlaylist: (() -> Unit)? = null,
     onShowAll: (HomeShelf) -> Unit,
+    onPlaySmartPlaylist: ((List<com.music.comet.data.model.Song>, Int, String) -> Unit)? = null,
     replay: @Composable () -> Unit,
     onSignIn: () -> Unit,
     onRetry: () -> Unit,
@@ -520,6 +521,14 @@ fun LibraryScreen(
                     if (selectedFilter == LibraryFilterTab.PLAYLISTS && playlistsSectionContent != null) {
                         item(key = "collab-playlists-section") {
                             playlistsSectionContent()
+                        }
+                    }
+
+                    if ((selectedFilter == LibraryFilterTab.PLAYLISTS || selectedFilter == LibraryFilterTab.ALL) && onPlaySmartPlaylist != null) {
+                        item(key = "smart-playlists-row") {
+                            com.music.comet.playlists.SmartPlaylistsRow(
+                                onPlaySongs = onPlaySmartPlaylist,
+                            )
                         }
                     }
 

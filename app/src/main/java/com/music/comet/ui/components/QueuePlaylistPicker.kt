@@ -6,14 +6,20 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.music.comet.R
+import com.music.comet.collab.COLLAB_PLAYLIST_PREFIX
+import com.music.comet.collab.CollabPlaylistRepository
+import com.music.comet.collab.collabPickerChoices
+import com.music.comet.collab.rememberCollabPlaylists
 import com.music.comet.data.OfflinePlaylists
 import com.music.comet.data.model.Song
 import com.music.comet.data.model.UserPlaylist
 import com.music.comet.data.spotify.LocalPlaylistStore
 import com.music.comet.ui.MainViewModel
+import kotlinx.coroutines.launch
 
 /**
  * One picker transaction over a frozen queue selection. Submission removes the
@@ -63,6 +69,9 @@ fun QueuePlaylistPicker(
     // Keep the transaction composed even though the picker is no longer drawn.
     if (submitted || finished || selected.isEmpty()) return
 
+    val scope = rememberCoroutineScope()
+    val collabRepo = remember(context) { CollabPlaylistRepository.create(context.applicationContext) }
+    val collabPlaylists = rememberCollabPlaylists(collabRepo)
     val localPlaylists by LocalPlaylistStore.playlists.collectAsState()
     val remotePlaylists by viewModel.playlists.collectAsState()
     val choices = if (device) {
@@ -81,7 +90,8 @@ fun QueuePlaylistPicker(
             }
         }
     } else {
-        remember(localPlaylists, remotePlaylists, signedIn, context) {
+        remember(collabPlaylists, localPlaylists, remotePlaylists, signedIn, context) {
+            val collabChoices = collabPickerChoices(context, collabPlaylists)
             val localChoices = localPlaylists.map { playlist ->
                 UserPlaylist(
                     playlistId = playlist.browseId,
@@ -92,7 +102,7 @@ fun QueuePlaylistPicker(
                     thumbnailUrl = playlist.songs.firstNotNullOfOrNull { it.thumbnailUrl },
                 )
             }
-            if (signedIn) localChoices + remotePlaylists else localChoices
+            if (signedIn) collabChoices + localChoices + remotePlaylists else collabChoices + localChoices
         }
     }
     val loading = if (device || !signedIn) false else viewModel.playlistsLoading.collectAsState().value
@@ -113,7 +123,10 @@ fun QueuePlaylistPicker(
                         complete(counts.first, counts.second, counts.third)
                     }
                     else -> {
-                        val (localPicked, remotePicked) = picked.partition {
+                        val (collabPicked, nonCollabPicked) = picked.partition {
+                            it.playlistId.startsWith(COLLAB_PLAYLIST_PREFIX)
+                        }
+                        val (localPicked, remotePicked) = nonCollabPicked.partition {
                             it.playlistId.startsWith("local:playlist:")
                         }
                         var localAdded = 0
@@ -124,12 +137,33 @@ fun QueuePlaylistPicker(
                             localAlready += d
                             if (a > 0) viewModel.reloadLocalDetail(lp.playlistId)
                         }
+                        val finishWithCollab: (Int, Int, Int) -> Unit = { baseA, baseD, baseF ->
+                            if (collabPicked.isEmpty()) {
+                                complete(baseA, baseD, baseF)
+                            } else {
+                                scope.launch {
+                                    var cAdded = 0
+                                    var cAlready = 0
+                                    var cFailed = 0
+                                    collabPicked.forEach { cp ->
+                                        val id = cp.playlistId.removePrefix(COLLAB_PLAYLIST_PREFIX)
+                                        collabRepo.addSongs(id, compatible)
+                                            .onSuccess { (a, d) ->
+                                                cAdded += a
+                                                cAlready += d
+                                            }
+                                            .onFailure { cFailed++ }
+                                    }
+                                    complete(baseA + cAdded, baseD + cAlready, baseF + cFailed)
+                                }
+                            }
+                        }
                         if (remotePicked.isNotEmpty()) {
                             viewModel.addSongsToPlaylists(remotePicked, compatible) { added, alreadyThere, failed ->
-                                complete(localAdded + added, localAlready + alreadyThere, failed)
+                                finishWithCollab(localAdded + added, localAlready + alreadyThere, failed)
                             }
                         } else {
-                            complete(localAdded, localAlready, 0)
+                            finishWithCollab(localAdded, localAlready, 0)
                         }
                     }
                 }

@@ -899,6 +899,7 @@ private fun CometApp(
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
+    val homeSpeedDial by AppSettings.homeSpeedDial.collectAsStateWithLifecycle()
     // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
     val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents) {
         val loaded = homeState as? UiState.Success
@@ -1585,7 +1586,20 @@ private fun CometApp(
         )
         playFrom(songs, index, source)
     }
+    val abLoopState by com.music.comet.playback.AbLoopController.state.collectAsStateWithLifecycle()
+    LaunchedEffect(abLoopState.isActive, controller) {
+        val c = controller ?: return@LaunchedEffect
+        if (!abLoopState.isActive) return@LaunchedEffect
+        while (true) {
+            val target = com.music.comet.playback.AbLoopController.seekTargetForPosition(c.currentPosition, abLoopState)
+            if (target != null) {
+                c.seekTo(target)
+            }
+            delay(250L)
+        }
+    }
     LaunchedEffect(player.song?.videoId) {
+        com.music.comet.playback.AbLoopController.clear()
         if (optimisticVersionSong?.videoId == player.song?.videoId ||
             (optimisticVersionSong != null && player.song?.videoId != convertedAudioId && player.song?.videoId != convertedVideoId && player.song?.videoId != keepVideoId)
         ) {
@@ -3451,6 +3465,7 @@ private fun CometApp(
                                 // Nothing on Home is seen while the greeting covers it.
                                 artworkMotion = artworkMotion,
                                 replayYear = replayYearBadge,
+                                showSpeedDial = homeSpeedDial,
                                 onTopPickLongPress = { pick ->
                                     pick.browseId?.let { browseId ->
                                         onShelfLongPress(
@@ -3710,6 +3725,9 @@ private fun CometApp(
                                 onNewPlaylist = { creatingPlaylist = true },
                                 onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
                                 onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
+                                onPlaySmartPlaylist = { songs, index, title ->
+                                    playFrom(songs, index, QueueSource(title, PlaybackSourceType.BROWSE))
+                                },
                                 replay = {
                                     LibraryReplayEntry(
                                         cards = replayCards,
@@ -4720,6 +4738,35 @@ private fun CometApp(
                         songActions = null
                         MixViewRequest.open = true
                     }
+                } else {
+                    null
+                },
+                onStartRadio = if (song.localUri == null && song.videoId.isNotBlank()) {
+                    {
+                        songActions = null
+                        val activeController = controller
+                        if (activeController != null) {
+                            scope.launch {
+                                val loaded = com.music.comet.playback.loadAutoplayTracks(
+                                    existing = listOf(song),
+                                    seedSong = song,
+                                ).getOrNull().orEmpty()
+                                val queue = listOf(song) + loaded
+                                activeController.beginRadioQueue()
+                                activeController.playSongs(queue, 0)
+                                activeController.commitRadioQueue()
+                            }
+                        }
+                    }
+                } else {
+                    null
+                },
+                onPlayRelatedSong = { related ->
+                    songActions = null
+                    playSong(related, QueueSource("Related", PlaybackSourceType.QUEUE, song.videoId))
+                },
+                abLoopPositionMs = if (fromPlayer && !fromQueue) {
+                    { controller?.currentPosition ?: 0L }
                 } else {
                     null
                 },

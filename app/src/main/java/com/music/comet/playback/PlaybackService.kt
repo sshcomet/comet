@@ -8036,6 +8036,19 @@ class PlaybackService : MediaLibraryService() {
                 // the rest of the time, and resetting it whenever a timer is
                 // cancelled or reset would cut into a fade it is running.
                 var faded: ExoPlayer? = null
+                val shakeDetector = if (AppSettings.sleepTimerFadeOut.value || SleepTimer.shakeToExtendEnabled.value) {
+                    SleepTimerShakeDetector(this@PlaybackService) {
+                        if (SleepTimer.shakeToExtendEnabled.value && SleepTimer.extend()) {
+                            Handler(mainLooper).post {
+                                Toast.makeText(
+                                    this@PlaybackService,
+                                    "Sleep timer extended +${SleepTimer.EXTEND_MINUTES}m",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                    }.also { if (SleepTimer.shakeToExtendEnabled.value) it.start() }
+                } else null
                 try {
                     val fadeDurationMs = if (AppSettings.sleepTimerFadeOut.value) SleepTimer.FADE_OUT_DURATION_MS else 0L
                     val totalRemaining = deadline - SystemClock.elapsedRealtime()
@@ -8050,7 +8063,11 @@ class PlaybackService : MediaLibraryService() {
                             val elapsed = SystemClock.elapsedRealtime() - fadeStart
                             val remaining = (actualDuration - elapsed).coerceAtLeast(0L)
                             player?.let {
-                                it.volume = SleepTimer.calculateFadeVolume(remaining, actualDuration, true)
+                                it.volume = SleepTimer.calculateSmoothFadeVolume(
+                                    remaining,
+                                    actualDuration,
+                                    AppSettings.sleepTimerFadeOut.value,
+                                )
                                 faded = it
                             }
                             if (elapsed >= actualDuration) break
@@ -8061,6 +8078,7 @@ class PlaybackService : MediaLibraryService() {
                     pauseActiveForSleep()
                     SleepTimer.cancel()
                 } finally {
+                    shakeDetector?.stop()
                     faded?.volume = 1f
                 }
             }
@@ -10618,7 +10636,7 @@ class PlaybackService : MediaLibraryService() {
                     )
                 }
                 MEDIA_PLAYLISTS_ID -> {
-                    val localCards = localPlaylistCards()
+                    val localCards = localPlaylistCards() + offlinePlaylistCards()
                     if (com.music.comet.data.innertube.Innertube.identity == null) {
                         if (localCards.isNotEmpty()) {
                             localCards.map(::shelfToGridPlaylistItem)
@@ -10696,8 +10714,18 @@ class PlaybackService : MediaLibraryService() {
                         parentId.startsWith("playlist:") || parentId.startsWith("browse:") -> {
                             val id = parentId.substringAfter(':')
                             val browseId = if (parentId.startsWith("playlist:")) "VL$id" else id
+                            val offlinePlaylist = OfflinePlaylists.get(browseId)
                             val localPlaylist = com.music.comet.data.spotify.LocalPlaylistStore.getPlaylist(browseId)
-                            if (localPlaylist != null) {
+                            if (offlinePlaylist != null) {
+                                offlinePlaylist.songs.forEach { song -> songCache[song.videoId] = song }
+                                val source = QueueSource(offlinePlaylist.title, PlaybackSourceType.BROWSE, offlinePlaylist.browseId)
+                                val rows = autoBrowseItems(offlinePlaylist.songs, source, continuation = null, cookie = null, withShuffle = true)
+                                if (rows.isEmpty()) {
+                                    listOf(createInfoItem("msg:empty|$parentId", getString(R.string.auto_empty_offline_title)))
+                                } else {
+                                    rows
+                                }
+                            } else if (localPlaylist != null) {
                                 localPlaylist.songs.forEach { song -> songCache[song.videoId] = song }
                                 val source = QueueSource(localPlaylist.title, PlaybackSourceType.BROWSE, localPlaylist.browseId)
                                 val rows = autoBrowseItems(localPlaylist.songs, source, continuation = null, cookie = null, withShuffle = true)
@@ -10813,7 +10841,7 @@ class PlaybackService : MediaLibraryService() {
                             val browseId = mediaId.substringAfter(':')
                             searchRanked.values.asSequence().flatten().mapNotNull { (it as? SearchResult.Browse)?.item }.firstOrNull { it.browseId == browseId }
                                 ?.let(::browseItemToGridItem)
-                                ?: localPlaylistCards().map(::shelfToGridPlaylistItem).firstOrNull { it.mediaId == mediaId }
+                                ?: (localPlaylistCards() + offlinePlaylistCards()).map(::shelfToGridPlaylistItem).firstOrNull { it.mediaId == mediaId }
                                 ?: snapshotPlaylistCards().map(::shelfToGridPlaylistItem).firstOrNull { it.mediaId == mediaId }
                                 ?: createGridPlaylistItem(
                                 mediaId = mediaId,
@@ -11182,8 +11210,11 @@ class PlaybackService : MediaLibraryService() {
                     }
                     id.startsWith("browse:") -> {
                         val browseId = id.removePrefix("browse:")
+                        val offlinePlaylist = OfflinePlaylists.get(browseId)
                         val localPlaylist = com.music.comet.data.spotify.LocalPlaylistStore.getPlaylist(browseId)
-                        val songs = if (localPlaylist != null) {
+                        val songs = if (offlinePlaylist != null) {
+                            offlinePlaylist.songs
+                        } else if (localPlaylist != null) {
                             localPlaylist.songs
                         } else {
                             try {
@@ -11363,6 +11394,23 @@ class PlaybackService : MediaLibraryService() {
                 browseId = playlist.browseId,
             )
         }
+
+    private fun offlinePlaylistCards(): List<ShelfItem> =
+        OfflinePlaylists.playlists.value
+            .filter { it.songs.isNotEmpty() || !it.isLiked }
+            .map { playlist ->
+                ShelfItem(
+                    title = playlist.title,
+                    subtitle = resources.getQuantityString(
+                        R.plurals.song_count_plural,
+                        playlist.songs.size,
+                        playlist.songs.size,
+                    ),
+                    thumbnailUrl = if (playlist.isLiked) null else playlist.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+                    videoId = null,
+                    browseId = playlist.browseId,
+                )
+            }
 
     private fun shelfToGridPlaylistItem(playlist: ShelfItem): MediaItem {
         val browseId = playlist.browseId ?: "VL${playlist.videoId}"

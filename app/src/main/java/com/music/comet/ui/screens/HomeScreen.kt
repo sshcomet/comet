@@ -51,6 +51,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -170,10 +171,21 @@ fun HomeScreen(
     artworkMotion: Boolean = true,
     /** The Replay year story's button beside the wordmark, or null for none. See [ReplayYearButton]. */
     replayYear: ReplayYearBadge? = null,
+    /** Shows a compact 3-column Speed Dial quick-play grid on Home. */
+    showSpeedDial: Boolean = false,
 ) {
     // Top Picks' pictures and motion wait for the feed — see LocalArtworkImages.
     val feedReady = state !is UiState.Loading
     val yourPlaylistsTitle = stringResource(Res.string.your_playlists)
+    val dialItems = remember(state, showSpeedDial) {
+        if (showSpeedDial && state is UiState.Success) {
+            state.data.flatMap { it.items }
+                .distinctBy { it.videoId ?: it.browseId ?: it.title }
+                .take(9)
+        } else {
+            emptyList()
+        }
+    }
     CompositionLocalProvider(
         LocalArtworkMotion provides (artworkMotion && feedReady),
         LocalArtworkImages provides feedReady,
@@ -216,6 +228,15 @@ fun HomeScreen(
                     YourPlaylistsQuickGrid(
                         items = yourPlaylists,
                         onItemClick = { item -> onItemClick(item, yourPlaylistsTitle) },
+                        onItemLongPress = onItemLongPress,
+                    )
+                }
+            }
+            if (dialItems.isNotEmpty()) {
+                item(key = "home-speed-dial") {
+                    SpeedDialGrid(
+                        items = dialItems,
+                        onItemClick = { item -> onItemClick(item, "Speed Dial") },
                         onItemLongPress = onItemLongPress,
                     )
                 }
@@ -368,6 +389,75 @@ private fun YourPlaylistsQuickGrid(
                     }
                 }
                 if (rowItems.size == 1) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpeedDialGrid(
+    items: List<ShelfItem>,
+    onItemClick: (ShelfItem) -> Unit,
+    onItemLongPress: (ShelfItem) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PAGE_GUTTER, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = "Speed Dial",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        items.chunked(3).forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                rowItems.forEach { item ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .longPressMenuClickable(
+                                onClick = { onItemClick(item) },
+                                onLongClick = { onItemLongPress(item) },
+                            ),
+                    ) {
+                        AsyncImage(
+                            model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
+                            contentDescription = item.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .align(Alignment.BottomCenter)
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)),
+                                    ),
+                                )
+                                .padding(horizontal = 6.dp, vertical = 5.dp),
+                        ) {
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                repeat(3 - rowItems.size) {
                     Spacer(Modifier.weight(1f))
                 }
             }

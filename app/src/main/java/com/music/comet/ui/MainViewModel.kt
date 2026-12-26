@@ -3038,7 +3038,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 UiState.Error(text(R.string.no_tracks_here))
                             } else {
                                 more = page.continuation
-                                suggested = page.suggested.withArtwork(thumbnailUrl ?: artwork)
+                                suggested = page.suggested.withArtwork(thumbnailUrl ?: artwork).ifEmpty {
+                                    if (resolved == BrowseType.PLAYLIST) {
+                                        com.music.comet.data.PlaylistSuggestions.pick(page.songs) { vid ->
+                                            YtMusicRepository.radio(vid).getOrNull()
+                                        }
+                                    } else {
+                                        emptyList()
+                                    }
+                                }
                                 library = page.library
                                 UiState.Success(page.songs.withArtwork(thumbnailUrl ?: artwork))
                             }

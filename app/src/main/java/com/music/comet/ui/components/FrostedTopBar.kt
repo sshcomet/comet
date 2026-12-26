@@ -217,9 +217,6 @@ fun FrostedTopBar(
                 .windowInsetsPadding(stableStatusBarInsets())
                 .height(TopBarContentHeight),
         ) {
-            /* Temporarily hidden: keep the scrolling center-title implementation
-             * intact so it can be restored without rebuilding its transitions.
-             *
             // Artwork pages keep their large in-page heading and never create a
             // duplicate title in the status bar, including in accessibility.
             if (!artworkPageChrome) {
@@ -284,7 +281,6 @@ fun FrostedTopBar(
                     }
                 }
             }
-             */
             // On a pushed page the back affordance is always visible, since
             // there is no large in-list header to fall back on.
             if (onBack != null) {

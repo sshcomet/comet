@@ -115,6 +115,7 @@ import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.border
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.platform.LocalContext
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.compose.AsyncImagePainter
@@ -461,7 +462,24 @@ fun DetailScreen(
     // Each surviving row still knows where it sat in the full running order, so
     // an album's track numbers stay the album's rather than becoming positions
     // in the filtered list.
-    val matches = remember(songs, query) { songs.matching(query) }
+    val context = LocalContext.current
+    val trackTags by remember(context) { com.music.comet.playlists.TrackTagsStore.get(context).notes }.collectAsStateWithLifecycle()
+    val matches = remember(songs, query, trackTags) {
+        if (query.isBlank()) {
+            songs.withIndex().toList()
+        } else {
+            val criteria = com.music.comet.playlists.TrackFilterCriteria(query = query)
+            songs.withIndex().filter { (_, song) ->
+                song.matchesSearch(query) || com.music.comet.playlists.FuzzyTrackFilter.matches(
+                    title = song.title,
+                    artist = song.artist,
+                    album = song.albumName,
+                    meta = trackTags[song.videoId],
+                    criteria = criteria,
+                )
+            }
+        }
+    }
     // What a tap plays: the filtered set of tracks currently standing in the
     // list. When no filter is active, matches contains the full running order
     // and plays the complete release/playlist from the tapped position.

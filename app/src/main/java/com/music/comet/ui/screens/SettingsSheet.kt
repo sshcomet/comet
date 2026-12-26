@@ -1839,6 +1839,20 @@ fun SettingsScreen(
                     },
                 )
             }
+            var showDiagnosticsSheet by remember { mutableStateOf(false) }
+            if (showDiagnosticsSheet) {
+                com.music.comet.diagnostics.DiagnosticsAndStorageSheet(
+                    onDismiss = { showDiagnosticsSheet = false },
+                )
+            }
+            row("Diagnostics & storage", "diagnostics", "cache", "cap", "bundle", "logs", "queue", "pause") {
+                SettingsRow(
+                    icon = SfIcons.Storage,
+                    title = "Diagnostics & storage",
+                    subtitle = "Download queue controls, cache cap, and export bundle",
+                    onClick = { showDiagnosticsSheet = true },
+                )
+            }
         }
 
         if (shows(SettingsCategory.YOUR_DATA)) SearchableSettingsGroup(search, header = stringResource(R.string.your_data)) {

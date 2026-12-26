@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.comet.R
 import com.music.comet.data.SongInfo
 import com.music.comet.data.SongInfoRepository
@@ -90,6 +91,26 @@ internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val savedSet by com.music.comet.download.Downloads.saved.collectAsStateWithLifecycle()
+                val isDownloaded = song.localUri != null || song.videoId in savedSet
+                val cachedEntry by produceState<com.music.comet.playback.AudioCache.CachedSong?>(null, song.videoId) {
+                    value = runCatching {
+                        com.music.comet.playback.AudioCache.cachedSongs()
+                            .firstOrNull { it.song.videoId == song.videoId }
+                    }.getOrNull()
+                }
+                val offlineStatus = com.music.comet.download.DownloadQueuePolicy.resolveTrackStatus(
+                    isDownloaded = isDownloaded,
+                    isDownloading = false,
+                    cachedBytes = cachedEntry?.bytes ?: 0L,
+                    expectedBytes = if (cachedEntry?.complete == true) cachedEntry?.bytes else null,
+                )
+                if (offlineStatus != com.music.comet.download.TrackOfflineStatus.NOT_SAVED) {
+                    com.music.comet.download.TrackOfflineStatusBadge(
+                        status = offlineStatus,
+                        modifier = Modifier.padding(top = 8.dp),
                     )
                 }
             }

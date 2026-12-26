@@ -35,6 +35,7 @@ import com.music.comet.ui.components.IosSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -230,6 +231,8 @@ fun EqualizerScreen(
                     enabled = enabled,
                 )
             }
+
+            ContextualEqProfilesSection(enabled = enabled)
 
             // A stream that never gets decoded to linear PCM — a passthrough or
             // offload bitstream — reaches the output as the bytes it arrived
@@ -828,6 +831,110 @@ fun EqualizerPresetPage(
             onChosen()
         }
         Spacer(Modifier.height(32.dp))
+    }
+}
+
+@Composable
+private fun ContextualEqProfilesSection(enabled: Boolean) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val profiles = remember(context) { com.music.comet.playback.ContextualEqProfiles.create(context) }
+    var refreshTick by remember { mutableIntStateOf(0) }
+    var editingKind by remember { mutableStateOf<com.music.comet.playback.AudioRouting.Kind?>(null) }
+
+    val deviceKinds = remember {
+        listOf(
+            com.music.comet.playback.AudioRouting.Kind.BLUETOOTH to "Bluetooth",
+            com.music.comet.playback.AudioRouting.Kind.WIRED to "Wired headphones",
+            com.music.comet.playback.AudioRouting.Kind.USB to "USB DAC",
+            com.music.comet.playback.AudioRouting.Kind.PHONE to "Phone speaker",
+        )
+    }
+
+    editingKind?.let { kind ->
+        val current = remember(kind, refreshTick) { profiles.resolve(playlistId = null, outputKind = kind) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { editingKind = null },
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            title = {
+                Text(
+                    text = deviceKinds.firstOrNull { it.first == kind }?.second ?: kind.name,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    androidx.compose.foundation.layout.Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                profiles.setDevicePreset(com.music.comet.playback.ContextualEqProfiles.keyForDevice(kind), null)
+                                refreshTick++
+                                editingKind = null
+                            }
+                            .padding(vertical = 10.dp),
+                    ) {
+                        Text(
+                            text = if (current == null) "Default (active)" else "Use default",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
+                    EqualizerPreset.entries
+                        .filter { it != EqualizerPreset.CUSTOM }
+                        .forEach { presetOption ->
+                            androidx.compose.foundation.layout.Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        profiles.setDevicePreset(
+                                            com.music.comet.playback.ContextualEqProfiles.keyForDevice(kind),
+                                            presetOption,
+                                        )
+                                        refreshTick++
+                                        editingKind = null
+                                    }
+                                    .padding(vertical = 10.dp),
+                            ) {
+                                Text(
+                                    text = presetOption.localizedLabel(),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (current == presetOption) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (current == presetOption) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onBackground,
+                                )
+                            }
+                        }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { editingKind = null }) {
+                    Text(stringResource(R.string.close))
+                }
+            },
+        )
+    }
+
+    SettingsGroup(
+        header = "Device EQ profiles",
+        footer = "Save a preferred preset override per audio output type.",
+    ) {
+        deviceKinds.forEachIndexed { index, (kind, label) ->
+            val saved = remember(kind, refreshTick) {
+                profiles.resolve(playlistId = null, outputKind = kind)
+            }
+            SettingsRow(
+                icon = SfIcons.GraphicEq,
+                title = label,
+                value = saved?.localizedLabel() ?: "Default",
+                enabled = enabled,
+                onClick = { editingKind = kind },
+            )
+            if (index < deviceKinds.lastIndex) RowDivider()
+        }
     }
 }
 
