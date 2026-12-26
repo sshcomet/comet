@@ -24,6 +24,9 @@ import com.music.comet.ui.components.IosSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
@@ -201,6 +204,34 @@ fun AccountAndScrobblingScreen(
                     )
                 }
                 RowDivider()
+                var confirmLastfmSignOut by remember { mutableStateOf(false) }
+                if (confirmLastfmSignOut) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { confirmLastfmSignOut = false },
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        title = { Text("Sign out of Last.fm?") },
+                        text = { Text("Scrobbling and now-playing updates for Last.fm will stop until you sign back in.") },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(
+                                onClick = {
+                                    confirmLastfmSignOut = false
+                                    AppSettings.setLastfmSessionKey("")
+                                    AppSettings.setLastfmUsername("")
+                                    AppSettings.setLastfmEnabled(false)
+                                    AppSettings.setLastfmScrobbleEnabled(false)
+                                    AppSettings.setLastfmNowPlaying(false)
+                                },
+                            ) {
+                                Text(stringResource(R.string.sign_out), color = MaterialTheme.colorScheme.error)
+                            }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(onClick = { confirmLastfmSignOut = false }) {
+                                Text(stringResource(R.string.cancel))
+                            }
+                        },
+                    )
+                }
                 SettingsRow(
                     icon = SfIcons.History,
                     title = "Last.fm",
@@ -223,11 +254,7 @@ fun AccountAndScrobblingScreen(
                     },
                     onClick = {
                         if (lastfmSessionKey.isNotBlank()) {
-                            AppSettings.setLastfmSessionKey("")
-                            AppSettings.setLastfmUsername("")
-                            AppSettings.setLastfmEnabled(false)
-                            AppSettings.setLastfmScrobbleEnabled(false)
-                            AppSettings.setLastfmNowPlaying(false)
+                            confirmLastfmSignOut = true
                         } else {
                             onOpenLastfmLogin()
                         }

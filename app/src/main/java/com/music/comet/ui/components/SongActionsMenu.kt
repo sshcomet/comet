@@ -903,8 +903,6 @@ private fun SleepOption(
     )
 }
 
-/** What the sleep timer row shows on the right, or null when none is armed. */
-@Composable
 private fun formatLoopTime(ms: Long): String {
     val totalSec = (ms / 1000L).coerceAtLeast(0L)
     val min = totalSec / 60L
@@ -1080,6 +1078,8 @@ private fun RelatedTracksDialog(
     )
 }
 
+/** What the sleep timer row shows on the right, or null when none is armed. */
+@Composable
 private fun sleepTimerStatus(): String? {
     val afterTrack by SleepTimer.afterTrack.collectAsStateWithLifecycle()
     return sleepTimerCountdown() ?: stringResource(R.string.after_this_song).takeIf { afterTrack }

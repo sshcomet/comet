@@ -921,7 +921,7 @@ object AppUpdateChecker {
     fun openUninstallPrompt(context: Context) {
         val intent = Intent(Intent.ACTION_DELETE, Uri.parse("package:${context.packageName}"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
+        runCatching { context.startActivity(intent) }
     }
 
     /**
@@ -989,7 +989,9 @@ object AppUpdateChecker {
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or
                     Intent.FLAG_ACTIVITY_NEW_TASK,
             )
-        context.startActivity(installIntent)
+        runCatching { context.startActivity(installIntent) }.onFailure {
+            _download.value = DownloadState.Failed(it.message ?: "Couldn't launch package installer")
+        }
     }
 
     private fun currentInstalledVersionCode(context: Context): Long = runCatching {

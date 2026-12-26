@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -116,19 +117,28 @@ class AccessGateViewModel(
         submitRequestNote(note)
     }
 
+    private var claimJob: Job? = null
+    private var accessJob: Job? = null
+    private var paywallJob: Job? = null
+    private var adminJob: Job? = null
+
     fun retry() {
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
         startSessionAndObservers()
     }
 
     private fun startSessionAndObservers() {
+        claimJob?.cancel()
+        accessJob?.cancel()
+        paywallJob?.cancel()
+        adminJob?.cancel()
         val uid = user.uid
         if (uid.isBlank()) {
             _uiState.update { it.copy(isLoading = false, errorMessage = "Invalid user session.") }
             return
         }
 
-        viewModelScope.launch {
+        claimJob = viewModelScope.launch {
             val claimResult = repository.ensureUserRecordAndClaimSession(
                 user = user,
                 deviceId = localDeviceId,
@@ -142,7 +152,7 @@ class AccessGateViewModel(
             }
         }
 
-        viewModelScope.launch {
+        accessJob = viewModelScope.launch {
             repository.observeOwnAccessWithSource(uid)
                 .catch { cause ->
                     val unwrapped = unwrapFirestoreException(cause)
@@ -184,7 +194,7 @@ class AccessGateViewModel(
                 }
         }
 
-        viewModelScope.launch {
+        paywallJob = viewModelScope.launch {
             repository.observePaywallConfig()
                 .catch { cause ->
                     val unwrapped = unwrapFirestoreException(cause)
@@ -196,7 +206,7 @@ class AccessGateViewModel(
                 }
         }
 
-        viewModelScope.launch {
+        adminJob = viewModelScope.launch {
             repository.observeOwnAdminRole(uid)
                 .catch { cause ->
                     val unwrapped = unwrapFirestoreException(cause)

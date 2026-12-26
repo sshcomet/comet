@@ -795,7 +795,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         _detailStack.value = _detailStack.value.map { page ->
             val songs = (page.songs as? UiState.Success)?.data
-            if (page.browseId != YtMusicRepository.LIKED_MUSIC || songs == null) {
+            if ((page.browseId != YtMusicRepository.LIKED_MUSIC && page.browseId != "LM") || songs == null) {
                 page
             } else {
                 page.copy(songs = UiState.Success(songs.filterNot { it.videoId == videoId }))
@@ -1323,7 +1323,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }
                 },
-                onFailure = {},
+                onFailure = {
+                    Log.w("Comet", "removeFromPlaylist failed: ${it.message}")
+                    android.widget.Toast.makeText(
+                        getApplication<Application>(),
+                        it.friendly(),
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                },
             )
         }
     }
@@ -1364,7 +1371,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     appendToOpenPlaylist(browseId, song, added[song.videoId])
                 },
-                onFailure = {},
+                onFailure = {
+                    Log.w("Comet", "addSuggestedSong failed: ${it.message}")
+                    android.widget.Toast.makeText(
+                        getApplication<Application>(),
+                        it.friendly(),
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                },
             )
         }
     }
@@ -1421,7 +1435,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     setPlaylistTitle(playlist, name)
                     libraryStale = true
                 },
-                onFailure = {},
+                onFailure = {
+                    Log.w("Comet", "renamePlaylist failed: ${it.message}")
+                    android.widget.Toast.makeText(
+                        getApplication<Application>(),
+                        it.friendly(),
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                },
             )
         }
     }
@@ -1493,7 +1514,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     navigator.onDetailStackShrunk(_detailStack.value.size)
                     libraryStale = true
                 },
-                onFailure = {},
+                onFailure = {
+                    Log.w("Comet", "deletePlaylist failed: ${it.message}")
+                    android.widget.Toast.makeText(
+                        getApplication<Application>(),
+                        it.friendly(),
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                },
             )
         }
     }
@@ -2159,10 +2187,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _history.value = UiState.Loading
         viewModelScope.launch {
             val next = YtMusicRepository.history().fold(
-                onSuccess = { songs ->
-                    if (songs.isEmpty()) UiState.Error(text(R.string.history_empty))
-                    else UiState.Success(songs)
-                },
+                onSuccess = { songs -> UiState.Success(songs) },
                 onFailure = { UiState.Error(it.friendly()) },
             )
             if (identity == listenerKey()) _history.value = next

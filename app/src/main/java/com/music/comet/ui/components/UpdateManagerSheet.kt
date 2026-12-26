@@ -137,7 +137,7 @@ fun UpdateManagerSheet(
     LaunchedEffect(Unit) {
         AppUpdateChecker.refreshSavedBackups(context)
         if (releases.isEmpty() && !checking) {
-            AppUpdateChecker.check(context, manual = true)
+            AppUpdateChecker.check(context, manual = false)
         }
     }
 
@@ -478,7 +478,11 @@ fun UpdateManagerSheet(
                         onSkip = { AppUpdateChecker.skipVersion(entry.versionKey) },
                         onUnskip = AppUpdateChecker::clearSkippedVersion,
                         onOpenReleasePage = {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(entry.releaseUrl)))
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(entry.releaseUrl)))
+                            }.onFailure {
+                                Toast.makeText(context, "Couldn't open release page", Toast.LENGTH_SHORT).show()
+                            }
                         },
                     )
                 }

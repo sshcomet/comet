@@ -219,6 +219,7 @@ fun HomeScreen(
                 item(key = "mood-pills") {
                     HomeMoodPillsRow(
                         onMoodClick = onMoodClick,
+                        onAllClick = onMoodsShowAll,
                         onExploreClick = onExploreClick,
                     )
                 }
@@ -312,7 +313,7 @@ private fun YourPlaylistsQuickGrid(
     onItemClick: (ShelfItem) -> Unit,
     onItemLongPress: ((ShelfItem) -> Unit)?,
 ) {
-    val visibleItems = remember(items) { items.take(6) }
+    val visibleItems = remember(items) { items.take(8) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -400,7 +401,7 @@ private fun YourPlaylistsQuickGrid(
 private fun SpeedDialGrid(
     items: List<ShelfItem>,
     onItemClick: (ShelfItem) -> Unit,
-    onItemLongPress: (ShelfItem) -> Unit,
+    onItemLongPress: ((ShelfItem) -> Unit)?,
 ) {
     Column(
         modifier = Modifier
@@ -427,7 +428,7 @@ private fun SpeedDialGrid(
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                             .longPressMenuClickable(
                                 onClick = { onItemClick(item) },
-                                onLongClick = { onItemLongPress(item) },
+                                onLongClick = { onItemLongPress?.invoke(item) },
                             ),
                     ) {
                         AsyncImage(
@@ -764,6 +765,7 @@ private val HOME_MOOD_PILLS = listOf(
 @Composable
 private fun HomeMoodPillsRow(
     onMoodClick: (TopPickMood, String) -> Unit,
+    onAllClick: () -> Unit = {},
     onExploreClick: (() -> Unit)? = null,
 ) {
     val moods = remember { HOME_MOOD_PILLS }
@@ -778,6 +780,7 @@ private fun HomeMoodPillsRow(
                 modifier = Modifier
                     .scaleClickable(scaleDown = 0.95f) {
                         haptics.play(Haptic.Tap)
+                        onAllClick()
                     }
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primary)

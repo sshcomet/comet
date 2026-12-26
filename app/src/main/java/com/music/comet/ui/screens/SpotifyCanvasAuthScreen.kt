@@ -121,7 +121,11 @@ fun SpotifyCanvasAuthScreen(
 
             Button(
                 onClick = { 
-                    AppSettings.setSpotifySpdcToken(tokenInput.trim())
+                    val trimmed = tokenInput.trim()
+                    AppSettings.setSpotifySpdcToken(trimmed)
+                    if (trimmed.isEmpty()) {
+                        com.music.comet.auth.clearSpotifyWebSession()
+                    }
                     onNavigateUp()
                 },
                 modifier = Modifier.fillMaxWidth()

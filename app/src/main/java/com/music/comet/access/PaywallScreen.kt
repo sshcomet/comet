@@ -66,7 +66,7 @@ fun PaywallScreen(
     val context = LocalContext.current
     val access = uiState.userAccess
     val config = uiState.paywallConfig
-    val isExpired = access?.status == AccessStatus.APPROVED && access.isExpired(uiState.nowMs)
+    val isExpired = access?.status == AccessStatus.APPROVED && access.isExpired(uiState.effectiveNowMs)
     val isRevoked = access?.status == AccessStatus.REVOKED
     val palettes = if (isExpired || isRevoked) EndedPalettes else ConnectPalettes
     val palette = cyclingMeshPalette(palettes)

@@ -900,6 +900,7 @@ private fun CometApp(
     val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
+    val hideHomeChips by AppSettings.hideHomeChips.collectAsStateWithLifecycle()
     val homeSpeedDial by AppSettings.homeSpeedDial.collectAsStateWithLifecycle()
     // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
     val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents) {
@@ -3456,10 +3457,11 @@ private fun CometApp(
                                 listenerName = account?.name,
                                 // Neither shelf is drawn without its callback.
                                 onTopPickClick = openTopPick.takeUnless { hideTopPicks },
-                                onMoodClick = openMoodInExplore.takeUnless { hideHomeMoods },
+                                onMoodClick = openMoodInExplore.takeUnless { hideHomeMoods || hideHomeChips },
                                 onExploreClick = {
                                     navigator.clear()
                                     viewModel.closeMoodGenre()
+                                    viewModel.onQueryChange("")
                                     selectedTab = TAB_SEARCH
                                 },
                                 onMoodsShowAll = { navigator.push(AppRoute.Moods) },
@@ -5779,9 +5781,11 @@ private fun CometApp(
                     onDismiss = { showUpdateDialog = false },
                     onDownload = {
                         if (update.apkUrl != null) {
-                            scope.launch { AppUpdateChecker.downloadApk(context) }
+                            AppUpdateChecker.startDownload(context, info = update, autoInstall = false)
                         } else {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
+                            }
                             showUpdateDialog = false
                         }
                     },
@@ -5794,7 +5798,9 @@ private fun CometApp(
                     },
                     onOpenReleasePage = {
                         AppUpdateChecker.resetDownload()
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
+                        }
                         showUpdateDialog = false
                     },
                     onSkipVersion = {
