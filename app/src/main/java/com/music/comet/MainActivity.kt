@@ -1074,25 +1074,14 @@ private fun CometApp(
         )
     }
     val pinnedHomeIds by AppSettings.pinnedPlaylists.collectAsStateWithLifecycle()
-    val yourHomePlaylists = remember(localPlaylistItems, libraryState, pinnedHomeIds) {
-        val libraryPlaylists = (libraryState as? UiState.Success)
-            ?.data
-            ?.shelves
-            ?.firstOrNull { it.title == YtMusicRepository.PLAYLISTS_SHELF }
-            ?.items
-            .orEmpty()
-        val combined = (localPlaylistItems + libraryPlaylists)
-            .distinctBy { it.browseId ?: it.title }
-        val ordered = if (pinnedHomeIds.isEmpty()) {
-            combined
-        } else {
-            val byId = combined.filter { it.browseId != null }.associateBy { it.browseId }
-            val pinned = pinnedHomeIds.mapNotNull { byId[it] }
-            val pinnedSet = pinned.toSet()
-            pinned + combined.filter { it !in pinnedSet }
-        }
-        ordered.take(8)
-    }
+    val yourHomePlaylists = rememberConnectedHomePlaylists(
+        localPlaylistItems = localPlaylistItems,
+        libraryState = libraryState,
+        userPlaylists = playlists,
+        signedIn = signedIn,
+        pinnedHomeIds = pinnedHomeIds,
+        onLoadYtPlaylists = viewModel::loadPlaylists,
+    )
     // What a browse id is recorded under in Downloads.collections, when it names
     // a release downloaded whole — see BrowseTarget.downloadId. A downloaded
     // playlist's own page and its card both carry the id under the
@@ -3454,7 +3443,10 @@ private fun CometApp(
                                 recentlyPlayedLoading = homeRecentlyPlayedLoading && !hideRecents,
                                 topPicks = topPicks,
                                 topPicksLoading = topPicksLoading,
-                                listenerName = account?.name,
+                                listenerName = com.music.comet.access.LocalCometAccessUi.current
+                                    ?.displayName
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?: account?.name,
                                 // Neither shelf is drawn without its callback.
                                 onTopPickClick = openTopPick.takeUnless { hideTopPicks },
                                 onMoodClick = openMoodInExplore.takeUnless { hideHomeMoods || hideHomeChips },
@@ -3465,7 +3457,7 @@ private fun CometApp(
                                     selectedTab = TAB_SEARCH
                                 },
                                 onMoodsShowAll = { navigator.push(AppRoute.Moods) },
-                                yourPlaylists = yourHomePlaylists,
+                                yourPlaylists = yourHomePlaylists.take(8),
                                 // Nothing on Home is seen while the greeting covers it.
                                 artworkMotion = artworkMotion,
                                 replayYear = replayYearBadge,
@@ -3756,6 +3748,8 @@ private fun CometApp(
                                 contentPadding = listPadding,
                                 links = libraryLinks(),
                                 deviceItems = libraryDeviceItems(downloadedReleases),
+                                localPlaylistItems = localPlaylistItems,
+                                extraPlaylistItems = yourHomePlaylists,
                                 quickActions = listOf(
                                     LibraryQuickAction(
                                         label = stringResource(R.string.auto_liked),
@@ -6609,6 +6603,84 @@ private const val PLAYER_SCRIM_ALPHA = 0.32f
  * [content] in a recompose scope of its own, so state read inside it
  * recomposes it alone rather than everything it is written in.
  */
+@Composable
+private fun rememberConnectedHomePlaylists(
+    localPlaylistItems: List<ShelfItem>,
+    libraryState: UiState<com.music.comet.data.model.LibraryPage>,
+    userPlaylists: List<UserPlaylist>,
+    signedIn: Boolean,
+    pinnedHomeIds: List<String>,
+    onLoadYtPlaylists: () -> Unit,
+): List<ShelfItem> {
+    val spotifySpdcToken by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
+    var spotifyPlaylists by remember { mutableStateOf<List<ShelfItem>>(emptyList()) }
+
+    LaunchedEffect(signedIn, userPlaylists.isEmpty()) {
+        if (signedIn && userPlaylists.isEmpty()) {
+            onLoadYtPlaylists()
+        }
+    }
+
+    LaunchedEffect(spotifySpdcToken) {
+        if (spotifySpdcToken.isBlank()) {
+            spotifyPlaylists = emptyList()
+            return@LaunchedEffect
+        }
+        spotifyPlaylists = runCatching {
+            com.music.comet.data.spotify.SpotifyLibrary.playlists().map { playlist ->
+                ShelfItem(
+                    title = playlist.name,
+                    subtitle = playlist.owner?.takeIf { it.isNotBlank() } ?: "Spotify",
+                    thumbnailUrl = playlist.imageUrl,
+                    videoId = null,
+                    browseId = SPOTIFY_PAGE_PREFIX + playlist.id,
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    return remember(localPlaylistItems, libraryState, userPlaylists, signedIn, spotifyPlaylists, pinnedHomeIds) {
+        val libraryShelfItems = if (signedIn) {
+            (libraryState as? UiState.Success)
+                ?.data
+                ?.shelves
+                ?.firstOrNull { it.title == YtMusicRepository.PLAYLISTS_SHELF }
+                ?.items
+                .orEmpty()
+        } else {
+            emptyList()
+        }
+        val ytItems = if (signedIn) {
+            if (libraryShelfItems.isNotEmpty()) {
+                libraryShelfItems
+            } else {
+                userPlaylists.map { p ->
+                    ShelfItem(
+                        title = p.title,
+                        subtitle = p.subtitle,
+                        thumbnailUrl = p.thumbnailUrl,
+                        videoId = null,
+                        browseId = p.browseId,
+                    )
+                }
+            }
+        } else {
+            emptyList()
+        }
+        val combined = (localPlaylistItems + ytItems + spotifyPlaylists)
+            .distinctBy { it.browseId ?: it.title }
+        val ordered = if (pinnedHomeIds.isEmpty()) {
+            combined
+        } else {
+            val byId = combined.filter { it.browseId != null }.associateBy { it.browseId }
+            val pinned = pinnedHomeIds.mapNotNull { byId[it] }
+            val pinnedSet = pinned.toSet()
+            pinned + combined.filter { it !in pinnedSet }
+        }
+        ordered
+    }
+}
+
 @Composable
 private fun Isolated(content: @Composable () -> Unit) = content()
 

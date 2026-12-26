@@ -2139,8 +2139,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // this ViewModel's scope, so it is cancelled with the screen and
                 // a liked track past the first page still reads as liked.
                 page.likedContinuation?.let { token -> syncLikedMusic(identity, token) }
-                if (page.isEmpty) UiState.Error(text(R.string.library_empty))
-                else UiState.Success(page.copy(likedContinuation = null))
+                // An empty remote YouTube Music library is still a valid state:
+                // returning an error here would replace local and Spotify
+                // playlists in LibraryScreen with a "Nothing in your library
+                // yet / Retry" wall.
+                UiState.Success(page.copy(likedContinuation = null))
             },
             onFailure = { UiState.Error(it.friendly()) },
         )

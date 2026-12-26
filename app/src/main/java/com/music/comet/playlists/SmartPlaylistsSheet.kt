@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
+import com.music.comet.ui.icons.CometIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -111,22 +112,123 @@ fun SmartPlaylistsRow(
     }
 
     selectedKind?.let { kind ->
+        val kindTitle = stringResource(kind.labelRes())
         SmartPlaylistSheet(
             kind = kind,
             onPlay = { songs, index ->
-                val title = when (kind) {
-                    SmartPlaylistKind.TOP_THIS_MONTH -> "Top this month"
-                    SmartPlaylistKind.FORGOTTEN_FAVORITES -> "Forgotten favorites"
-                    SmartPlaylistKind.ADDED_THIS_WEEK -> "Added this week"
-                    SmartPlaylistKind.DOWNLOADED_ONLY -> "Downloaded only"
-                    SmartPlaylistKind.NEVER_PLAYED -> "Never played"
-                }
                 selectedKind = null
-                onPlaySongs(songs, index, title)
+                onPlaySongs(songs, index, kindTitle)
             },
             onDismiss = { selectedKind = null },
         )
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SmartPlaylistsPickerSheet(
+    onPlaySongs: (List<Song>, Int, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var selectedKind by remember { mutableStateOf<SmartPlaylistKind?>(null) }
+
+    if (selectedKind == null) {
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.background,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.smart_playlists_title),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Rounded.Close, contentDescription = null)
+                    }
+                }
+                SmartPlaylistKind.entries.forEach { kind ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                            .border(
+                                0.5.dp,
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                                RoundedCornerShape(14.dp),
+                            )
+                            .clickable { selectedKind = kind }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(kind.labelRes()),
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = kind.subtitle(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Icon(
+                            imageVector = CometIcons.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        val kind = selectedKind!!
+        val kindTitle = stringResource(kind.labelRes())
+        SmartPlaylistSheet(
+            kind = kind,
+            onPlay = { songs, index ->
+                selectedKind = null
+                onDismiss()
+                onPlaySongs(songs, index, kindTitle)
+            },
+            onDismiss = { selectedKind = null },
+        )
+    }
+}
+
+private fun SmartPlaylistKind.subtitle(): String = when (this) {
+    SmartPlaylistKind.TOP_THIS_MONTH -> "Most played tracks this month"
+    SmartPlaylistKind.FORGOTTEN_FAVORITES -> "Favorites you haven't played lately"
+    SmartPlaylistKind.ADDED_THIS_WEEK -> "Recently added local tracks"
+    SmartPlaylistKind.DOWNLOADED_ONLY -> "Tracks saved offline on this device"
+    SmartPlaylistKind.NEVER_PLAYED -> "Tracks waiting for their first play"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

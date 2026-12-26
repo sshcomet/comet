@@ -57,6 +57,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -175,6 +176,8 @@ fun LibraryScreen(
     contentPadding: PaddingValues,
     links: List<LibraryLink>,
     deviceItems: List<ShelfItem>,
+    localPlaylistItems: List<ShelfItem> = emptyList(),
+    extraPlaylistItems: List<ShelfItem> = emptyList(),
     showTitle: Boolean = true,
     quickActions: List<LibraryQuickAction> = emptyList(),
     hasMiniPlayer: Boolean = false,
@@ -193,6 +196,7 @@ fun LibraryScreen(
     var sortAscending by rememberSaveable { mutableStateOf(true) }
     var viewType by rememberSaveable { mutableStateOf(LibraryViewType.GRID) }
     var sortMenuOpen by remember { mutableStateOf(false) }
+    var showSmartPlaylistsPicker by remember { mutableStateOf(false) }
     var fabVisible by remember { mutableStateOf(true) }
 
     LaunchedEffect(sourceIndex, selectedFilter) {
@@ -242,8 +246,23 @@ fun LibraryScreen(
         LibrarySort.TITLE_DESC -> org.jetbrains.compose.resources.stringResource(Res.string.sort_title_descending)
     }
 
-    val localPlaylistItems = remember(deviceItems) {
-        deviceItems.filter { it.browseId?.startsWith("local:playlist:") == true }
+    val activeSort = if (sortAscending) librarySort else when (librarySort) {
+        LibrarySort.DEFAULT -> LibrarySort.DEFAULT
+        LibrarySort.TITLE_ASC -> LibrarySort.TITLE_DESC
+        LibrarySort.TITLE_DESC -> LibrarySort.TITLE_ASC
+    }
+
+    val rawShelves = (state as? UiState.Success)?.data?.shelves.orEmpty()
+    val remotePlaylists = rawShelves.firstOrNull { it.title == PLAYLISTS }?.items.orEmpty()
+    val mergedPlaylists = remember(localPlaylistItems, remotePlaylists, extraPlaylistItems) {
+        (localPlaylistItems + remotePlaylists + extraPlaylistItems)
+            .distinctBy { it.browseId ?: it.title }
+    }
+    val mergedPlaylistsShelf = remember(mergedPlaylists, pinnedPlaylists, activeSort, sortAscending) {
+        if (mergedPlaylists.isEmpty()) null else HomeShelf(title = PLAYLISTS, items = mergedPlaylists)
+            .pinnedFirst(pinnedPlaylists)
+            .sortedForLibrary(activeSort)
+            .let { if (!sortAscending && activeSort == LibrarySort.DEFAULT) it.copy(items = it.items.reversed()) else it }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -316,6 +335,10 @@ fun LibraryScreen(
                             LibraryFilterChipsRow(
                                 selected = selectedFilter,
                                 onSelect = { selectedFilter = it },
+                                onSmartClick = if (onPlaySmartPlaylist != null) {
+                                    { showSmartPlaylistsPicker = true }
+                                } else null,
+                                smartActive = showSmartPlaylistsPicker,
                             )
                         }
                     }
@@ -347,12 +370,6 @@ fun LibraryScreen(
                         item(key = "links") { LibraryLinkList(links = links, onClick = onShelfItemClick) }
                     }
 
-                    val activeSort = if (sortAscending) librarySort else when (librarySort) {
-                        LibrarySort.DEFAULT -> LibrarySort.DEFAULT
-                        LibrarySort.TITLE_ASC -> LibrarySort.TITLE_DESC
-                        LibrarySort.TITLE_DESC -> LibrarySort.TITLE_ASC
-                    }
-
                     val sectionTitle = when (selectedFilter) {
                         LibraryFilterTab.ALL -> PLAYLISTS
                         LibraryFilterTab.PLAYLISTS -> PLAYLISTS
@@ -361,22 +378,14 @@ fun LibraryScreen(
                         LibraryFilterTab.SUBSCRIPTIONS -> "Subscriptions"
                     }
 
-                    val rawShelvesForCount = (state as? UiState.Success)?.data?.shelves.orEmpty()
-                    val activeCount = when {
-                        !signedIn -> if (selectedFilter == LibraryFilterTab.PLAYLISTS) localPlaylistItems.size else null
-                        selectedFilter == LibraryFilterTab.ALL ->
-                            rawShelvesForCount.firstOrNull { it.title == PLAYLISTS }?.items?.size
-                        selectedFilter == LibraryFilterTab.PLAYLISTS -> {
-                            val remote = rawShelvesForCount.firstOrNull { it.title == PLAYLISTS }?.items.orEmpty()
-                            (localPlaylistItems + remote).distinctBy { it.browseId ?: it.title }.size
-                        }
-                        selectedFilter == LibraryFilterTab.ALBUMS ->
-                            rawShelvesForCount.firstOrNull { it.title.equals("Albums", ignoreCase = true) }?.items?.size
-                        selectedFilter == LibraryFilterTab.ARTISTS ->
-                            rawShelvesForCount.firstOrNull { it.title.equals("Artists", ignoreCase = true) }?.items?.size
-                        selectedFilter == LibraryFilterTab.SUBSCRIPTIONS ->
-                            rawShelvesForCount.firstOrNull { it.title.equals("Subscriptions", ignoreCase = true) }?.items?.size
-                        else -> null
+                    val activeCount = when (selectedFilter) {
+                        LibraryFilterTab.ALL, LibraryFilterTab.PLAYLISTS -> mergedPlaylists.size
+                        LibraryFilterTab.ALBUMS ->
+                            rawShelves.firstOrNull { it.title.equals("Albums", ignoreCase = true) }?.items?.size
+                        LibraryFilterTab.ARTISTS ->
+                            rawShelves.firstOrNull { it.title.equals("Artists", ignoreCase = true) }?.items?.size
+                        LibraryFilterTab.SUBSCRIPTIONS ->
+                            rawShelves.firstOrNull { it.title.equals("Subscriptions", ignoreCase = true) }?.items?.size
                     }
 
                     item(key = "section-controls") {
@@ -524,23 +533,11 @@ fun LibraryScreen(
                         }
                     }
 
-                    if ((selectedFilter == LibraryFilterTab.PLAYLISTS || selectedFilter == LibraryFilterTab.ALL) && onPlaySmartPlaylist != null) {
-                        item(key = "smart-playlists-row") {
-                            com.music.comet.playlists.SmartPlaylistsRow(
-                                onPlaySongs = onPlaySmartPlaylist,
-                            )
-                        }
-                    }
-
                     if (!signedIn) {
-                        if ((selectedFilter == LibraryFilterTab.PLAYLISTS || selectedFilter == LibraryFilterTab.ALL) && localPlaylistItems.isNotEmpty()) {
-                            val localPlaylistsShelf = HomeShelf(title = PLAYLISTS, items = localPlaylistItems)
-                                .pinnedFirst(pinnedPlaylists)
-                                .sortedForLibrary(activeSort)
-                                .let { if (!sortAscending && activeSort == LibrarySort.DEFAULT) it.copy(items = it.items.reversed()) else it }
+                        if ((selectedFilter == LibraryFilterTab.PLAYLISTS || selectedFilter == LibraryFilterTab.ALL) && mergedPlaylistsShelf != null) {
                             if (viewType == LibraryViewType.GRID) {
                                 libraryGridRows(
-                                    shelf = localPlaylistsShelf,
+                                    shelf = mergedPlaylistsShelf,
                                     columns = gridSpec.columns,
                                     pinnedPlaylists = pinnedPlaylists,
                                     onItemClick = onShelfItemClick,
@@ -548,7 +545,7 @@ fun LibraryScreen(
                                 )
                             } else {
                                 libraryListRows(
-                                    shelf = localPlaylistsShelf,
+                                    shelf = mergedPlaylistsShelf,
                                     pinnedPlaylists = pinnedPlaylists,
                                     onItemClick = onShelfItemClick,
                                     onItemLongPress = onShelfItemLongPress,
@@ -566,35 +563,71 @@ fun LibraryScreen(
                                 )
                             }
                         }
-                        item(key = "signed-out-empty") {
-                            EmptyActionState(
-                                icon = Icons.Rounded.Person,
-                                title = stringResource(Res.string.library),
-                                subtitle = stringResource(Res.string.library_sign_in_description),
-                                actionLabel = stringResource(Res.string.sign_in),
-                                onAction = onSignIn,
-                            )
+                        if (mergedPlaylistsShelf == null || selectedFilter != LibraryFilterTab.PLAYLISTS) {
+                            item(key = "signed-out-empty") {
+                                EmptyActionState(
+                                    icon = Icons.Rounded.Person,
+                                    title = stringResource(Res.string.library),
+                                    subtitle = stringResource(Res.string.library_sign_in_description),
+                                    actionLabel = stringResource(Res.string.sign_in),
+                                    onAction = onSignIn,
+                                )
+                            }
                         }
                     } else {
                         when (state) {
-                            is UiState.Loading -> librarySkeleton()
-                            is UiState.Error -> item {
-                                MessageState(state.message, actionLabel = stringResource(Res.string.retry), onAction = onRetry)
+                            is UiState.Loading -> {
+                                if ((selectedFilter == LibraryFilterTab.PLAYLISTS || selectedFilter == LibraryFilterTab.ALL) && mergedPlaylistsShelf != null) {
+                                    if (viewType == LibraryViewType.GRID) {
+                                        libraryGridRows(
+                                            shelf = mergedPlaylistsShelf,
+                                            columns = gridSpec.columns,
+                                            pinnedPlaylists = pinnedPlaylists,
+                                            onItemClick = onShelfItemClick,
+                                            onItemLongPress = onShelfItemLongPress,
+                                        )
+                                    } else {
+                                        libraryListRows(
+                                            shelf = mergedPlaylistsShelf,
+                                            pinnedPlaylists = pinnedPlaylists,
+                                            onItemClick = onShelfItemClick,
+                                            onItemLongPress = onShelfItemLongPress,
+                                        )
+                                    }
+                                    if (selectedFilter == LibraryFilterTab.ALL) librarySkeleton()
+                                } else {
+                                    librarySkeleton()
+                                }
+                            }
+                            is UiState.Error -> {
+                                if ((selectedFilter == LibraryFilterTab.PLAYLISTS || selectedFilter == LibraryFilterTab.ALL) && mergedPlaylistsShelf != null) {
+                                    if (viewType == LibraryViewType.GRID) {
+                                        libraryGridRows(
+                                            shelf = mergedPlaylistsShelf,
+                                            columns = gridSpec.columns,
+                                            pinnedPlaylists = pinnedPlaylists,
+                                            onItemClick = onShelfItemClick,
+                                            onItemLongPress = onShelfItemLongPress,
+                                        )
+                                    } else {
+                                        libraryListRows(
+                                            shelf = mergedPlaylistsShelf,
+                                            pinnedPlaylists = pinnedPlaylists,
+                                            onItemClick = onShelfItemClick,
+                                            onItemLongPress = onShelfItemLongPress,
+                                        )
+                                    }
+                                }
+                                item(key = "library-error") {
+                                    MessageState(state.message, actionLabel = stringResource(Res.string.retry), onAction = onRetry)
+                                }
                             }
                             is UiState.Success -> {
-                                val rawShelves = state.data.shelves
-                                val remotePlaylists = rawShelves.firstOrNull { it.title == PLAYLISTS }?.items.orEmpty()
-                                val mergedPlaylists = (localPlaylistItems + remotePlaylists).distinctBy { it.browseId ?: it.title }
-                                val playlistsShelf = if (mergedPlaylists.isEmpty()) null else HomeShelf(title = PLAYLISTS, items = mergedPlaylists)
-                                    .pinnedFirst(pinnedPlaylists)
-                                    .sortedForLibrary(activeSort)
-                                    .let { if (!sortAscending && activeSort == LibrarySort.DEFAULT) it.copy(items = it.items.reversed()) else it }
-
                                 if (selectedFilter == LibraryFilterTab.ALL) {
-                                    if (playlistsShelf != null && playlistsShelf.items.isNotEmpty()) {
+                                    if (mergedPlaylistsShelf != null && mergedPlaylistsShelf.items.isNotEmpty()) {
                                         if (viewType == LibraryViewType.GRID) {
                                             libraryGridRows(
-                                                shelf = playlistsShelf,
+                                                shelf = mergedPlaylistsShelf,
                                                 columns = gridSpec.columns,
                                                 pinnedPlaylists = pinnedPlaylists,
                                                 onItemClick = onShelfItemClick,
@@ -602,7 +635,7 @@ fun LibraryScreen(
                                             )
                                         } else {
                                             libraryListRows(
-                                                shelf = playlistsShelf,
+                                                shelf = mergedPlaylistsShelf,
                                                 pinnedPlaylists = pinnedPlaylists,
                                                 onItemClick = onShelfItemClick,
                                                 onItemLongPress = onShelfItemLongPress,
@@ -641,18 +674,8 @@ fun LibraryScreen(
                                         }
                                     }
                                 } else {
-                                    val combinedPlaylistsShelf = if (selectedFilter == LibraryFilterTab.PLAYLISTS) {
-                                        val remote = rawShelves.firstOrNull { it.title == PLAYLISTS }?.items.orEmpty()
-                                        val merged = (localPlaylistItems + remote).distinctBy { it.browseId ?: it.title }
-                                        if (merged.isEmpty()) null else HomeShelf(title = PLAYLISTS, items = merged)
-                                            .pinnedFirst(pinnedPlaylists)
-                                            .sortedForLibrary(activeSort)
-                                            .let { if (!sortAscending && activeSort == LibrarySort.DEFAULT) it.copy(items = it.items.reversed()) else it }
-                                    } else {
-                                        null
-                                    }
                                     val matchingShelf = when (selectedFilter) {
-                                        LibraryFilterTab.PLAYLISTS -> combinedPlaylistsShelf
+                                        LibraryFilterTab.PLAYLISTS -> mergedPlaylistsShelf
                                         LibraryFilterTab.ALBUMS -> rawShelves.firstOrNull { it.title.equals("Albums", ignoreCase = true) }
                                         LibraryFilterTab.ARTISTS -> rawShelves.firstOrNull { it.title.equals("Artists", ignoreCase = true) }
                                         LibraryFilterTab.SUBSCRIPTIONS -> rawShelves.firstOrNull { it.title.equals("Subscriptions", ignoreCase = true) }
@@ -741,6 +764,16 @@ fun LibraryScreen(
                 }
             }
         }
+
+        if (showSmartPlaylistsPicker && onPlaySmartPlaylist != null) {
+            com.music.comet.playlists.SmartPlaylistsPickerSheet(
+                onPlaySongs = { songs, index, title ->
+                    showSmartPlaylistsPicker = false
+                    onPlaySmartPlaylist(songs, index, title)
+                },
+                onDismiss = { showSmartPlaylistsPicker = false },
+            )
+        }
     }
 }
 
@@ -748,11 +781,15 @@ fun LibraryScreen(
 private fun LibraryFilterChipsRow(
     selected: LibraryFilterTab,
     onSelect: (LibraryFilterTab) -> Unit,
+    onSmartClick: (() -> Unit)? = null,
+    smartActive: Boolean = false,
 ) {
-    val chips = listOf(
+    val leadingChips = listOf(
         LibraryFilterTab.ALL to stringResource(Res.string.all_time).substringBefore(' ').let { "All" },
         LibraryFilterTab.PLAYLISTS to stringResource(Res.string.playlists),
         LibraryFilterTab.ALBUMS to stringResource(Res.string.albums),
+    )
+    val trailingChips = listOf(
         LibraryFilterTab.ARTISTS to stringResource(Res.string.artists),
         LibraryFilterTab.SUBSCRIPTIONS to stringResource(Res.string.subscriptions),
     )
@@ -761,49 +798,92 @@ private fun LibraryFilterChipsRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
     ) {
-        items(chips, key = { it.first.name }) { (tab, label) ->
-            val isSelected = tab == selected
-            val bgColor by animateColorAsState(
-                targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.68f)
-                },
-                animationSpec = tween(160),
-                label = "libraryChipBg",
+        items(leadingChips, key = { it.first.name }) { (tab, label) ->
+            LibraryFilterChip(
+                label = label,
+                selected = tab == selected,
+                onClick = { onSelect(tab) },
             )
-            val textColor by animateColorAsState(
-                targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                animationSpec = tween(160),
-                label = "libraryChipText",
-            )
-            Box(
-                modifier = Modifier
-                    .scaleClickable(scaleDown = 0.95f) { onSelect(tab) }
-                    .clip(CircleShape)
-                    .background(bgColor)
-                    .then(
-                        if (isSelected) Modifier
-                        else Modifier.border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape),
-                    )
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.1.sp,
-                    ),
-                    color = textColor,
-                    maxLines = 1,
+        }
+        if (onSmartClick != null) {
+            item(key = "smart-playlists-chip") {
+                LibraryFilterChip(
+                    label = "Smart",
+                    selected = smartActive,
+                    leadingIcon = Icons.Rounded.AutoAwesome,
+                    onClick = onSmartClick,
                 )
             }
+        }
+        items(trailingChips, key = { it.first.name }) { (tab, label) ->
+            LibraryFilterChip(
+                label = label,
+                selected = tab == selected,
+                onClick = { onSelect(tab) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun LibraryFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    leadingIcon: ImageVector? = null,
+) {
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.68f)
+        },
+        animationSpec = tween(160),
+        label = "libraryChipBg",
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = tween(160),
+        label = "libraryChipText",
+    )
+    Box(
+        modifier = Modifier
+            .scaleClickable(scaleDown = 0.95f, onClick = onClick)
+            .clip(CircleShape)
+            .background(bgColor)
+            .then(
+                if (selected) Modifier
+                else Modifier.border(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape),
+            )
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = if (selected) textColor else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.1.sp,
+                ),
+                color = textColor,
+                maxLines = 1,
+            )
         }
     }
 }
