@@ -96,20 +96,69 @@ object SpotifyLibrary {
         playlistId: String,
         onPage: (List<SpotifyTrack>) -> Unit = {},
     ): List<SpotifyTrack> = withContext(Dispatchers.IO) {
-        val headers = authHeaders()
         val collected = mutableListOf<SpotifyTrack>()
-        var offset = 0
-        while (true) {
-            val (items, total, raw) = if (playlistId == LIKED_ID) {
-                likedPage(headers, offset)
-            } else {
-                trackPage(headers, playlistId, offset)
+        val primaryError = runCatching {
+            val headers = authHeaders()
+            var offset = 0
+            while (true) {
+                val (items, total, raw) = if (playlistId == LIKED_ID) {
+                    likedPage(headers, offset)
+                } else {
+                    trackPage(headers, playlistId, offset)
+                }
+                collected += items
+                offset += raw
+                if (collected.isNotEmpty()) onPage(collected.toList())
+                if (raw == 0 || offset >= total) break
             }
-            collected += items
-            offset += raw
-            onPage(collected.toList())
-            if (raw == 0 || offset >= total) break
+        }.exceptionOrNull()
+
+        if (collected.isNotEmpty()) return@withContext collected
+
+        if (playlistId != LIKED_ID) {
+            // Fallback 1: pathfinder/v1 GET with the web bearer token (handles rotated v2 hashes).
+            val bearer = runCatching { auth?.tokens()?.bearer }.getOrNull()
+            if (!bearer.isNullOrBlank()) {
+                val v1Tracks = runCatching {
+                    SpotifyImporter.fetchRemainingTracks(playlistId, bearer, start = 0)
+                }.getOrNull().orEmpty()
+                if (v1Tracks.isNotEmpty()) {
+                    val mapped = v1Tracks.mapIndexed { idx, t ->
+                        SpotifyTrack(
+                            id = "v1:$playlistId:$idx",
+                            title = t.title,
+                            artist = t.artist,
+                            album = null,
+                            durationMs = t.durationMs,
+                            imageUrl = null,
+                        )
+                    }
+                    onPage(mapped)
+                    return@withContext mapped
+                }
+            }
+
+            // Fallback 2: public Spotify embed page (works even if the session token expired).
+            val embedTracks = runCatching {
+                SpotifyImporter.fetchPlaylistTracks(playlistId).second
+            }.getOrNull().orEmpty()
+            if (embedTracks.isNotEmpty()) {
+                val mapped = embedTracks.mapIndexed { idx, t ->
+                    SpotifyTrack(
+                        id = "embed:$playlistId:$idx",
+                        title = t.title,
+                        artist = t.artist,
+                        album = null,
+                        durationMs = t.durationMs,
+                        imageUrl = null,
+                    )
+                }
+                onPage(mapped)
+                return@withContext mapped
+            }
         }
+
+        if (primaryError != null) throw primaryError
         collected
     }
 
@@ -260,7 +309,7 @@ internal fun parseTrackPage(root: JsonObject): Triple<List<SpotifyTrack>, Int, I
             title = title,
             artist = artist,
             album = album?.str("name"),
-            durationMs = data.obj("duration")?.int("totalMilliseconds") ?: 0,
+            durationMs = (data.obj("trackDuration") ?: data.obj("duration"))?.int("totalMilliseconds") ?: 0,
             imageUrl = album?.obj("coverArt")?.arr("sources")?.lastUrl(),
         )
     }

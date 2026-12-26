@@ -2820,7 +2820,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private const val ADDON_SEARCH_LIMIT = 20
 
         /** How many Spotify tracks are looked up on YouTube Music at once. */
-        private const val SPOTIFY_MATCH_PARALLELISM = 6
+        private const val SPOTIFY_MATCH_PARALLELISM = 3
 
         /**
          * How long a keystroke waits before the typeahead is asked about it.
@@ -3167,7 +3167,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             val tracks = runCatching {
                 SpotifyLibrary.tracks(playlistId) { soFar ->
-                    setSongs(UiState.Success(soFar.map { it.asPendingSong() }))
+                    if (open()) {
+                        val initial = soFar.map { track ->
+                            SpotifyImporter.cachedMatch(track)?.let { cached ->
+                                cached.copy(thumbnailUrl = cached.thumbnailUrl ?: track.imageUrl)
+                            } ?: track.asPendingSong()
+                        }
+                        setSongs(UiState.Success(initial))
+                    }
                 }
             }.getOrElse {
                 setSongs(UiState.Error(it.message ?: text(R.string.failed)))
@@ -3180,6 +3187,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val gate = Semaphore(SPOTIFY_MATCH_PARALLELISM)
             coroutineScope {
                 tracks.forEachIndexed { index, track ->
+                    if (SpotifyImporter.cachedMatch(track) != null) return@forEachIndexed
                     launch {
                         gate.withPermit {
                             if (!open()) return@withPermit
@@ -3188,6 +3196,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 ?: track.asPendingSong().let {
                                     it.copy(videoId = SPOTIFY_MISSING_PREFIX + track.id)
                                 }
+                            if (!open()) return@withPermit
                             _detailStack.value = _detailStack.value.map { page ->
                                 val list = (page.songs as? UiState.Success<List<Song>>)?.data
                                 if (page.browseId == browseId && list != null && index < list.size) {

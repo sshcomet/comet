@@ -158,6 +158,7 @@ import com.music.comet.data.model.SearchFilter
 import com.music.comet.data.model.SearchResult
 import com.music.comet.data.model.ShelfItem
 import com.music.comet.data.model.Song
+import com.music.comet.data.model.isMatchPending
 import com.music.comet.data.model.isUnresolvedSpotify
 import com.music.comet.data.model.usesDeviceLikes
 import com.music.comet.data.model.UiState
@@ -1531,9 +1532,22 @@ private fun CometApp(
     ) {
         // A Spotify page lists songs it has not found on YouTube Music yet (or
         // never will); those can't be queued, so play the rest in their order.
-        if (allSongs.getOrNull(allIndex)?.isUnresolvedSpotify == true) return
+        val tappedSong = allSongs.getOrNull(allIndex)
+        if (tappedSong?.isUnresolvedSpotify == true) {
+            val message = if (tappedSong.isMatchPending) {
+                "Still finding this song on YouTube Music…"
+            } else {
+                "Couldn't find this song on YouTube Music"
+            }
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            return
+        }
         val songs = allSongs.filterNot { it.isUnresolvedSpotify }
-        val index = songs.indexOf(allSongs.getOrNull(allIndex)).coerceAtLeast(0)
+        if (songs.isEmpty()) {
+            Toast.makeText(context, "No playable tracks yet — matching on YouTube Music…", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val index = songs.indexOf(tappedSong).coerceAtLeast(0)
         playRequestGeneration++
         scope.launch {
             val c = controller ?: return@launch
