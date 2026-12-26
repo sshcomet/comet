@@ -445,6 +445,7 @@ fun LibraryScreen(
                                                 } else null,
                                                 onClick = {
                                                     AppSettings.setLibrarySort(option)
+                                                    sortAscending = true
                                                     sortMenuOpen = false
                                                 },
                                             )
@@ -460,11 +461,7 @@ fun LibraryScreen(
                                     modifier = Modifier
                                         .size(34.dp)
                                         .scaleClickable(scaleDown = 0.92f) {
-                                            if (librarySort == LibrarySort.DEFAULT) {
-                                                AppSettings.setLibrarySort(LibrarySort.TITLE_ASC)
-                                            } else {
-                                                sortAscending = !sortAscending
-                                            }
+                                            sortAscending = !sortAscending
                                         }
                                         .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.68f))
@@ -663,7 +660,9 @@ fun LibraryScreen(
                                         }
                                     }
                                     rawShelves.filterNot { it.title == PLAYLISTS }.forEach { shelf ->
-                                        val sorted = shelf.sortedForLibrary(activeSort)
+                                        val sorted = shelf.sortedForLibrary(activeSort).let {
+                                            if (!sortAscending && activeSort == LibrarySort.DEFAULT) it.copy(items = it.items.reversed()) else it
+                                        }
                                         item(key = "shelf:${shelf.title}") {
                                             LibraryGridShelf(
                                                 shelf = sorted,

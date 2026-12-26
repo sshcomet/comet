@@ -1933,7 +1933,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }
+            launch { loadTasteDiscoveryShelf(identity, generation) }
         }
+    }
+
+    /**
+     * Builds a personalized "Because you listen to…" Home shelf from the
+     * listener's actual Replay stats and YouTube Music artist landing data.
+     * Works both signed-in and signed-out and rotates across top artists.
+     */
+    private var tasteDiscoveryRotation = 0
+
+    private suspend fun loadTasteDiscoveryShelf(identity: String?, generation: Long) {
+        val month = runCatching { ListeningStats.summary(ReplayPeriod.THIS_MONTH) }.getOrNull()
+        val source = if (month != null && month.artists.isNotEmpty()) month
+        else runCatching { ListeningStats.summary(ReplayPeriod.ALL_TIME) }.getOrNull()
+            ?: return
+        val candidates = source.artists.filter { !it.browseId.isNullOrBlank() }.take(5)
+        if (candidates.isEmpty()) return
+        val chosen = candidates[tasteDiscoveryRotation++ % candidates.size]
+        val artistId = chosen.browseId ?: return
+        val page = runCatching { YtMusicRepository.artistLanding(artistId).getOrNull() }.getOrNull() ?: return
+        val items = page.sections
+            .flatMap { it.items }
+            .distinctBy { it.browseId ?: it.videoId ?: it.title }
+            .take(12)
+        if (items.isEmpty()) return
+        if (!isCurrentHomeLoad(identity, generation)) return
+        publishHomeShelves(listOf(HomeShelf(title = "Because you listen to ${chosen.title}", items = items)))
     }
 
     /**
@@ -3140,6 +3167,44 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * then arrive in order and swap the rows in place, so the page is usable
      * before the last song has been found.
      */
+    private val spotifyTracksByPage = java.util.concurrent.ConcurrentHashMap<String, List<SpotifyTrack>>()
+
+    /**
+     * Prioritizes resolving a single Spotify row immediately when the user taps
+     * a track that is still pending or previously missed, bypassing the batch
+     * queue and updating the open detail page in place.
+     */
+    suspend fun resolveSpotifySongNow(browseId: String, targetSong: Song): Song? {
+        val rawId = targetSong.videoId
+            .removePrefix(SPOTIFY_PENDING_PREFIX)
+            .removePrefix(SPOTIFY_MISSING_PREFIX)
+        val track = spotifyTracksByPage[browseId]?.firstOrNull {
+            it.id == rawId || (it.title == targetSong.title && it.artist == targetSong.artist)
+        } ?: SpotifyTrack(
+            id = rawId,
+            title = targetSong.title,
+            artist = targetSong.artist,
+            album = targetSong.albumName,
+            durationMs = 0,
+            imageUrl = targetSong.thumbnailUrl,
+        )
+        val matched = runCatching { SpotifyImporter.matchTrack(track) }.getOrNull()
+        val found = matched?.copy(thumbnailUrl = matched.thumbnailUrl ?: track.imageUrl) ?: return null
+        _detailStack.value = _detailStack.value.map { page ->
+            val list = (page.songs as? UiState.Success<List<Song>>)?.data
+            if (page.browseId == browseId && list != null) {
+                val idx = list.indexOfFirst {
+                    it.videoId == targetSong.videoId ||
+                        (it.title == targetSong.title && it.artist == targetSong.artist)
+                }
+                if (idx >= 0) {
+                    page.copy(songs = UiState.Success(list.toMutableList().also { it[idx] = found }))
+                } else page
+            } else page
+        }
+        return found
+    }
+
     private fun openSpotifyPage(browseId: String, title: String, subtitle: String, thumbnailUrl: String?) {
         _detailStack.value += DetailPage(
             browseId = browseId,
@@ -3157,17 +3222,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (it.browseId == browseId) it.copy(songs = songs) else it
                 }
             }
-            // The list only had a thumbnail; the full-size cover replaces it
-            // once this page has asked for it.
-            launch {
-                val cover = runCatching { SpotifyLibrary.cover(playlistId) }.getOrNull() ?: return@launch
-                _detailStack.value = _detailStack.value.map {
-                    if (it.browseId == browseId) it.copy(thumbnailUrl = cover) else it
-                }
-            }
             val tracks = runCatching {
                 SpotifyLibrary.tracks(playlistId) { soFar ->
                     if (open()) {
+                        spotifyTracksByPage[browseId] = soFar
                         val initial = soFar.map { track ->
                             SpotifyImporter.cachedMatch(track)?.let { cached ->
                                 cached.copy(thumbnailUrl = cached.thumbnailUrl ?: track.imageUrl)
@@ -3184,6 +3242,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 setSongs(UiState.Error(text(R.string.spotify_empty_tracks)))
                 return@launch
             }
+            spotifyTracksByPage[browseId] = tracks
+            // Fetch full-size cover after tracks land so it never races the token harvest.
+            launch {
+                val cover = runCatching { SpotifyLibrary.cover(playlistId) }.getOrNull() ?: return@launch
+                if (!open()) return@launch
+                _detailStack.value = _detailStack.value.map {
+                    if (it.browseId == browseId) it.copy(thumbnailUrl = cover) else it
+                }
+            }
+            val missedIndices = java.util.Collections.synchronizedList(mutableListOf<Int>())
             val gate = Semaphore(SPOTIFY_MATCH_PARALLELISM)
             coroutineScope {
                 tracks.forEachIndexed { index, track ->
@@ -3192,6 +3260,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         gate.withPermit {
                             if (!open()) return@withPermit
                             val match = runCatching { SpotifyImporter.matchTrack(track) }.getOrNull()
+                            if (match == null) missedIndices += index
                             val found = match?.copy(thumbnailUrl = match.thumbnailUrl ?: track.imageUrl)
                                 ?: track.asPendingSong().let {
                                     it.copy(videoId = SPOTIFY_MISSING_PREFIX + track.id)
@@ -3204,6 +3273,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 } else page
                             }
                         }
+                    }
+                }
+            }
+            // Pass 2: sequential retry for any misses (rescues transient rate-limit failures).
+            if (missedIndices.isNotEmpty() && open()) {
+                delay(800L)
+                for (index in missedIndices.toList().sorted()) {
+                    if (!open()) break
+                    val track = tracks.getOrNull(index) ?: continue
+                    val rescued = runCatching { SpotifyImporter.matchTrack(track) }.getOrNull() ?: continue
+                    val found = rescued.copy(thumbnailUrl = rescued.thumbnailUrl ?: track.imageUrl)
+                    _detailStack.value = _detailStack.value.map { page ->
+                        val list = (page.songs as? UiState.Success<List<Song>>)?.data
+                        if (page.browseId == browseId && list != null && index < list.size) {
+                            page.copy(songs = UiState.Success(list.toMutableList().also { it[index] = found }))
+                        } else page
                     }
                 }
             }

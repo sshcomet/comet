@@ -3264,6 +3264,7 @@ private fun CometApp(
                             // handoff, cancel that fill and use the newest complete
                             // page snapshot; Cast deliberately keeps the old full
                             // queue path.
+                            val isSpotifyPage = page.browseId.startsWith(SPOTIFY_PAGE_PREFIX)
                             fun playDetailSongs(songs: List<Song>, index: Int) {
                                 val source = QueueSource(
                                     page.title,
@@ -3271,11 +3272,34 @@ private fun CometApp(
                                     page.browseId,
                                 )
                                 val selected = songs.getOrNull(index)
+                                // Tapping a pending/missing Spotify row resolves it on demand
+                                // immediately and starts playback as soon as YouTube Music answers.
+                                if (isSpotifyPage && selected != null && selected.isUnresolvedSpotify) {
+                                    Toast.makeText(context, "Loading song from YouTube Music…", Toast.LENGTH_SHORT).show()
+                                    scope.launch {
+                                        val resolved = viewModel.resolveSpotifySongNow(page.browseId, selected)
+                                        if (resolved == null) {
+                                            Toast.makeText(context, "Couldn't find this song on YouTube Music", Toast.LENGTH_SHORT).show()
+                                            return@launch
+                                        }
+                                        val currentList = (viewModel.detailStack.value
+                                            .firstOrNull { it.browseId == page.browseId }
+                                            ?.songs as? UiState.Success<List<Song>>)
+                                            ?.data
+                                            ?.filterNot { it.isUnresolvedSpotify }
+                                            .orEmpty()
+                                        val playable = if (currentList.any { it.videoId == resolved.videoId }) currentList else listOf(resolved) + currentList
+                                        val idx = playable.indexOfFirst { it.videoId == resolved.videoId }.coerceAtLeast(0)
+                                        playFrom(playable, idx, source, boundedContext = false)
+                                    }
+                                    return
+                                }
                                 val pageKeys =
                                     (page.songs as? UiState.Success)?.data.orEmpty().map { it.contextEntryKey() }
                                 val pageSongKeys = pageKeys.toHashSet()
                                 val useBounded =
-                                    (page.type == BrowseType.ALBUM || page.type == BrowseType.PLAYLIST) &&
+                                    !isSpotifyPage &&
+                                        (page.type == BrowseType.ALBUM || page.type == BrowseType.PLAYLIST) &&
                                         selected?.contextEntryKey()?.let(pageSongKeys::contains) == true &&
                                         // A sorted list plays as sorted, not in the page's order.
                                         inPageOrder(songs.map { it.contextEntryKey() }, pageKeys) &&
@@ -3324,7 +3348,10 @@ private fun CometApp(
                                         // Play is the release in order, so a shuffle left on
                                         // from the last queue goes off before this one is built.
                                         QueueShuffle.disableForNextQueue()
-                                        playDetailSongs(songs, 0)
+                                        val firstPlayable = if (isSpotifyPage) {
+                                            songs.indexOfFirst { !it.isUnresolvedSpotify }.takeIf { it >= 0 } ?: 0
+                                        } else 0
+                                        playDetailSongs(songs, firstPlayable)
                                     }
                                 },
                                 onShuffle = { songs ->
@@ -3333,7 +3360,11 @@ private fun CometApp(
                                         // as it is set — the random pick here only decides
                                         // which track leads it.
                                         QueueShuffle.enableForNextQueue()
-                                        playDetailSongs(songs, songs.indices.random())
+                                        val pick = if (isSpotifyPage) {
+                                            val playableIndices = songs.indices.filter { !songs[it].isUnresolvedSpotify }
+                                            if (playableIndices.isNotEmpty()) playableIndices.random() else 0
+                                        } else songs.indices.random()
+                                        playDetailSongs(songs, pick)
                                     }
                                 },
                                 onSectionItemClick = { item ->
@@ -3365,10 +3396,25 @@ private fun CometApp(
                                 // Saving is an account action, so it isn't offered to a
                                 // guest at all — same as the like and add-to-playlist rows
                                 // in the track menu.
-                                onToggleLibrary = if (signedIn) {
-                                    { viewModel.toggleLibrary(page.browseId) }
-                                } else {
-                                    null
+                                onToggleLibrary = when {
+                                    isSpotifyPage -> {
+                                        {
+                                            val matched = (page.songs as? UiState.Success<List<Song>>)
+                                                ?.data
+                                                ?.filterNot { it.isUnresolvedSpotify }
+                                                .orEmpty()
+                                            if (matched.isEmpty()) {
+                                                Toast.makeText(context, "Wait for tracks to match before saving", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                com.music.comet.data.spotify.LocalPlaylistStore.savePlaylist(page.title, matched)
+                                                Toast.makeText(context, "Saved \"${page.title}\" (${matched.size} songs) to Library", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
+                                    signedIn -> {
+                                        { viewModel.toggleLibrary(page.browseId) }
+                                    }
+                                    else -> null
                                 },
                                 // Same rule for the artist page's subscribe circle:
                                 // a channel subscription is the account's, so a

@@ -1,5 +1,7 @@
 package com.music.comet.data.spotify
 
+import android.content.Context
+import android.content.SharedPreferences
 import com.music.comet.data.Http
 import com.music.comet.data.YtMusicRepository
 import com.music.comet.data.model.SearchFilter
@@ -19,12 +21,14 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import java.util.concurrent.ConcurrentHashMap
@@ -176,7 +180,59 @@ object SpotifyImporter {
             Pair(playlistTitle, tracks)
         }
 
+    private const val MATCH_CACHE_PREFS = "comet_spotify_match_cache"
+    private const val MATCH_CACHE_KEY = "matches_v1"
+    private const val MATCH_CACHE_LIMIT = 1500
+
     private val trackMatchCache = ConcurrentHashMap<String, Song>()
+    @Volatile private var matchCachePrefs: SharedPreferences? = null
+
+    /** Restores previously matched Spotify → YouTube Music songs so linked playlists play instantly. */
+    fun init(context: Context) {
+        val prefs = context.applicationContext.getSharedPreferences(MATCH_CACHE_PREFS, Context.MODE_PRIVATE)
+        matchCachePrefs = prefs
+        val raw = prefs.getString(MATCH_CACHE_KEY, null) ?: return
+        runCatching {
+            val root = json.parseToJsonElement(raw).jsonObject
+            root.entries.forEach { (key, el) ->
+                val obj = el.jsonObject
+                val videoId = obj["v"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@forEach
+                val title = obj["t"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val artist = obj["a"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                trackMatchCache[key] = Song(
+                    videoId = videoId,
+                    title = title,
+                    artist = artist,
+                    thumbnailUrl = obj["i"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.contentOrNull,
+                    durationText = obj["d"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.contentOrNull,
+                    albumName = obj["b"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.contentOrNull,
+                )
+            }
+        }
+    }
+
+    private fun persistMatchCache() {
+        val prefs = matchCachePrefs ?: return
+        runCatching {
+            val entries = trackMatchCache.entries.take(MATCH_CACHE_LIMIT)
+            val root = buildJsonObject {
+                entries.forEach { (key, song) ->
+                    put(
+                        key,
+                        buildJsonObject {
+                            put("v", song.videoId)
+                            put("t", song.title)
+                            put("a", song.artist)
+                            song.thumbnailUrl?.let { put("i", it) }
+                            song.durationText?.let { put("d", it) }
+                            song.albumName?.let { put("b", it) }
+                        },
+                    )
+                }
+            }
+            prefs.edit().putString(MATCH_CACHE_KEY, root.toString()).apply()
+        }
+    }
 
     /** Returns a previously matched YouTube Music song for [track] without hitting the network. */
     fun cachedMatch(track: SpotifyTrack): Song? {
@@ -193,17 +249,36 @@ object SpotifyImporter {
         val cleanArtist = cleanSpotifyText(track.artist)
         val key = normalizeCacheKey(cleanTitle, cleanArtist)
         trackMatchCache[key]?.let { return it }
-        return resolveSingleTrack(
-            target = TrackMatcher.Target(
-                title = cleanTitle,
-                artist = cleanArtist,
-                durationSec = track.durationMs.takeIf { it > 0 }?.div(1000),
-                album = track.album,
-            ),
+        val target = TrackMatcher.Target(
+            title = cleanTitle,
+            artist = cleanArtist,
+            durationSec = track.durationMs.takeIf { it > 0 }?.div(1000),
+            album = track.album,
+        )
+        val matched = resolveSingleTrack(
+            target = target,
             cleanLang = null,
             deepFallback = true,
-        )?.also { matched ->
-            trackMatchCache[key] = matched
+        ) ?: run {
+            // Last-resort loose lookup for regional, OST, or heavily repackaged tracks.
+            val primaryArtist = TrackMatcher.primaryArtist(cleanArtist)
+            val looseQueries = listOfNotNull(
+                listOf(cleanTitle, primaryArtist).filter { it.isNotBlank() }.joinToString(" ").takeIf { it.isNotBlank() },
+                cleanTitle.takeIf { it.isNotBlank() },
+            ).distinct()
+            var rescue: Song? = null
+            for (q in looseQueries) {
+                val hits = searchSongsWithRetry(q, SearchFilter.ALL)
+                if (hits.isNotEmpty()) {
+                    rescue = hits.first()
+                    break
+                }
+            }
+            rescue
+        }
+        return matched?.also {
+            trackMatchCache[key] = it
+            persistMatchCache()
         }
     }
 

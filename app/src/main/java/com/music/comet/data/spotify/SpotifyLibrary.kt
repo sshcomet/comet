@@ -3,6 +3,7 @@ package com.music.comet.data.spotify
 import com.music.comet.data.Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -97,8 +98,15 @@ object SpotifyLibrary {
         onPage: (List<SpotifyTrack>) -> Unit = {},
     ): List<SpotifyTrack> = withContext(Dispatchers.IO) {
         val collected = mutableListOf<SpotifyTrack>()
+        // For public playlists, cap the initial WebView token wait so a slow or
+        // expired session doesn't block loading for 20s before the embed fallback.
         val primaryError = runCatching {
-            val headers = authHeaders()
+            val tokens = if (playlistId == LIKED_ID) {
+                auth?.tokens()
+            } else {
+                withTimeoutOrNull(4_000L) { auth?.tokens() }
+            } ?: throw IllegalStateException("Spotify sign-in expired")
+            val headers = buildHeaders(tokens)
             var offset = 0
             while (true) {
                 val (items, total, raw) = if (playlistId == LIKED_ID) {
@@ -116,11 +124,11 @@ object SpotifyLibrary {
         if (collected.isNotEmpty()) return@withContext collected
 
         if (playlistId != LIKED_ID) {
-            // Fallback 1: pathfinder/v1 GET with the web bearer token (handles rotated v2 hashes).
-            val bearer = runCatching { auth?.tokens()?.bearer }.getOrNull()
-            if (!bearer.isNullOrBlank()) {
+            // Fallback 1: pathfinder/v1 GET with a quickly available bearer token.
+            val quickBearer = runCatching { withTimeoutOrNull(2_000L) { auth?.tokens()?.bearer } }.getOrNull()
+            if (!quickBearer.isNullOrBlank()) {
                 val v1Tracks = runCatching {
-                    SpotifyImporter.fetchRemainingTracks(playlistId, bearer, start = 0)
+                    SpotifyImporter.fetchRemainingTracks(playlistId, quickBearer, start = 0)
                 }.getOrNull().orEmpty()
                 if (v1Tracks.isNotEmpty()) {
                     val mapped = v1Tracks.mapIndexed { idx, t ->
@@ -138,7 +146,7 @@ object SpotifyLibrary {
                 }
             }
 
-            // Fallback 2: public Spotify embed page (works even if the session token expired).
+            // Fallback 2: public Spotify embed page (instant, no sp_dc required).
             val embedTracks = runCatching {
                 SpotifyImporter.fetchPlaylistTracks(playlistId).second
             }.getOrNull().orEmpty()
@@ -156,6 +164,21 @@ object SpotifyLibrary {
                 onPage(mapped)
                 return@withContext mapped
             }
+
+            // Fallback 3: private playlist whose WebView token harvest needed more than 4s.
+            val fullRetryError = runCatching {
+                val headers = authHeaders()
+                var offset = 0
+                while (true) {
+                    val (items, total, raw) = trackPage(headers, playlistId, offset)
+                    collected += items
+                    offset += raw
+                    if (collected.isNotEmpty()) onPage(collected.toList())
+                    if (raw == 0 || offset >= total) break
+                }
+            }.exceptionOrNull()
+            if (collected.isNotEmpty()) return@withContext collected
+            if (fullRetryError != null) throw fullRetryError
         }
 
         if (primaryError != null) throw primaryError
@@ -225,15 +248,17 @@ object SpotifyLibrary {
     private suspend fun authHeaders(): Map<String, String> {
         val tokens = auth?.tokens()
             ?: throw IllegalStateException("Spotify sign-in expired")
-        return buildMap {
-            put("Authorization", "Bearer ${tokens.bearer}")
-            put("Accept", "application/json")
-            put("app-platform", "WebPlayer")
-            put("Origin", "https://open.spotify.com")
-            put("Referer", "https://open.spotify.com/")
-            put("User-Agent", USER_AGENT)
-            tokens.clientToken?.let { put("Client-Token", it) }
-        }
+        return buildHeaders(tokens)
+    }
+
+    private fun buildHeaders(tokens: Tokens): Map<String, String> = buildMap {
+        put("Authorization", "Bearer ${tokens.bearer}")
+        put("Accept", "application/json")
+        put("app-platform", "WebPlayer")
+        put("Origin", "https://open.spotify.com")
+        put("Referer", "https://open.spotify.com/")
+        put("User-Agent", USER_AGENT)
+        tokens.clientToken?.let { put("Client-Token", it) }
     }
 
     private fun gql(operation: String, hash: String, variables: JsonObject, headers: Map<String, String>): JsonObject {
